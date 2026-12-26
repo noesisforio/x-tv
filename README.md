@@ -4,10 +4,19 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-1D9BF0?style=flat-square" alt="MIT License" /></a>
+  <a href="https://github.com/noesisforio/x-tv/releases/latest"><img src="https://img.shields.io/badge/Download-v0.1.0_APK-EFF3F4?style=flat-square&logo=android&logoColor=0F1419" alt="Download APK" /></a>
   <img src="https://img.shields.io/badge/Android_TV-5.0%2B_(API_21)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 5.0+" />
   <img src="https://img.shields.io/badge/Kotlin-Pure_Native-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin" />
   <img src="https://img.shields.io/badge/Media3-ExoPlayer-FF6F00?style=flat-square" alt="Media3" />
 </p>
+
+## 实机画面预览
+
+<p align="center">
+  <img src="docs/screenshots/home.jpg" alt="X · TV 首页两列瀑布流实机截图" width="100%" />
+</p>
+
+> 纯黑 OLED 背景 + 精简左侧图标栏 + 两列瀑布流 + 外文自动中文翻译 + 引用推文完整呈现，全部在客厅电视真机上逐像素打磨。
 
 ## 为什么会做 X · TV？
 

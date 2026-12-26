@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Official Google Material Icons Rounded: smart_display (filled) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M20,4 H4 c-1.1,0 -2,0.9 -2,2 v12 c0,1.1 0.9,2 2,2 h16 c1.1,0 2,-0.9 2,-2 V6 c0,-1.1 -0.9,-2 -2,-2 z M9.5,14.67 V9.33 c0,-0.79 0.88,-1.27 1.54,-0.84 l4.15,2.67 c0.61,0.39 0.61,1.29 0,1.68 l-4.15,2.67 c-0.66,0.43 -1.54,-0.05 -1.54,-0.84 z" />
+</vector>

@@ -1,0 +1,345 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <!-- Clean Compact Top Search Bar (no divider below, tight spacing into tabs/recent) -->
+    <LinearLayout
+        android:id="@+id/searchTopBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="4dp">
+
+        <EditText
+            android:id="@+id/etSearchQuery"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_search_box"
+            android:drawableStart="@drawable/ic_nav_search"
+            android:drawablePadding="10dp"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:hint="搜索 X"
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:maxLines="1"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:singleLine="true"
+            android:textColor="@color/ink_pure"
+            android:textColorHint="@color/ink2"
+            android:textSize="16sp" />
+
+        <ImageButton
+            android:id="@+id/btnClearQuery"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_circle_button"
+            android:contentDescription="@null"
+            android:focusable="true"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_close"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/btnDoSearch"
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/bg_button_primary"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="86dp"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:text="搜索"
+            android:textColor="#0F1419"
+            android:textSize="15.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Main Body: Recent Searches (Default) OR Search Results -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- 1. Recent Searches + Phone QR Search Split (Zero Trending / Hot Searches) -->
+        <LinearLayout
+            android:id="@+id/layoutRecentPanel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal">
+
+            <!-- Left: Recent Searches List -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingStart="20dp"
+                android:paddingTop="14dp"
+                android:paddingEnd="20dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="最近搜索"
+                        android:textColor="@color/ink2"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnClearHistory"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_button_outline"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="清空"
+                        android:textColor="@color/ink2"
+                        android:textSize="13.5sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1">
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rvRecentSearches"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:clipToPadding="false"
+                        android:paddingBottom="24dp"
+                        android:scrollbars="none" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutRecentEmpty"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="34dp"
+                            android:layout_height="34dp"
+                            android:alpha="0.35"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_nav_search" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="暂无最近搜索"
+                            android:textColor="@color/ink2"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+                </FrameLayout>
+            </LinearLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:background="@color/hair" />
+
+            <!-- Right: Phone QR Search Panel -->
+            <LinearLayout
+                android:layout_width="250dp"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <FrameLayout
+                    android:layout_width="176dp"
+                    android:layout_height="176dp"
+                    android:background="@drawable/bg_qr_card"
+                    android:padding="10dp">
+
+                    <ImageView
+                        android:id="@+id/ivSearchQr"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="fitCenter" />
+                </FrameLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="手机扫码输入"
+                    android:textColor="@color/ink_pure"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvSearchQrUrl"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/ink2"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 2. Search Results Panel -->
+        <LinearLayout
+            android:id="@+id/layoutResultsPanel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <!-- Clean X.com Search Filter Tabs: 热门 | 最新 | 媒体 -->
+            <LinearLayout
+                android:id="@+id/searchTabBar"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:id="@+id/tabSearchTop"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_tweet_card"
+                    android:focusable="true">
+
+                    <TextView
+                        android:id="@+id/tvSearchTop"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:text="热门"
+                        android:textColor="@color/ink_pure"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <View
+                        android:id="@+id/indSearchTop"
+                        android:layout_width="48dp"
+                        android:layout_height="3.5dp"
+                        android:layout_gravity="bottom|center_horizontal"
+                        android:background="@drawable/bg_x_tab_indicator" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:id="@+id/tabSearchLatest"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_tweet_card"
+                    android:focusable="true">
+
+                    <TextView
+                        android:id="@+id/tvSearchLatest"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:text="最新"
+                        android:textColor="@color/ink2"
+                        android:textSize="15sp" />
+
+                    <View
+                        android:id="@+id/indSearchLatest"
+                        android:layout_width="48dp"
+                        android:layout_height="3.5dp"
+                        android:layout_gravity="bottom|center_horizontal"
+                        android:background="@drawable/bg_x_tab_indicator"
+                        android:visibility="invisible" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:id="@+id/tabSearchMedia"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_tweet_card"
+                    android:focusable="true">
+
+                    <TextView
+                        android:id="@+id/tvSearchMedia"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:text="媒体"
+                        android:textColor="@color/ink2"
+                        android:textSize="15sp" />
+
+                    <View
+                        android:id="@+id/indSearchMedia"
+                        android:layout_width="48dp"
+                        android:layout_height="3.5dp"
+                        android:layout_gravity="bottom|center_horizontal"
+                        android:background="@drawable/bg_x_tab_indicator"
+                        android:visibility="invisible" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/hair" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <com.xlinetv.app.ui.TvFeedRecyclerView
+                    android:id="@+id/rvSearchResults"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:paddingStart="8dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="32dp"
+                    android:scrollbars="none" />
+
+                <ProgressBar
+                    android:id="@+id/progressSearch"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_gravity="center"
+                    android:indeterminateTint="@color/x_blue"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tvSearchEmpty"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:text="未找到相关内容"
+                    android:textColor="@color/ink2"
+                    android:textSize="15.5sp"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

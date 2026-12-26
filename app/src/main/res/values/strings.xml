@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">X</string>
+
+    <string name="tab_for_you">为你推荐</string>
+    <string name="tab_following">正在关注</string>
+    <string name="tab_search">搜索</string>
+    <string name="tab_bookmarks">书签</string>
+    <string name="tab_settings">设置</string>
+    <string name="title_thread">帖子</string>
+
+    <string name="login_title">登录 X</string>
+    <string name="login_id_hint">手机号码、邮件地址或用户名</string>
+    <string name="login_pw_hint">密码</string>
+    <string name="login_submit">登录</string>
+    <string name="login_or">或</string>
+    <string name="login_proxy_btn">代理设置</string>
+
+    <string name="action_retry">重试</string>
+    <string name="action_refresh">刷新</string>
+    <string name="action_login_qr">登录</string>
+    <string name="status_empty">暂无内容</string>
+    <string name="status_need_login">未登录</string>
+    <string name="status_logged_in">已登录</string>
+
+    <!-- Settings -->
+    <string name="settings_pair_title">手机扫码登录 / 配对</string>
+    <string name="settings_proxy_title">代理</string>
+    <string name="settings_proxy_mode_direct">直连</string>
+    <string name="settings_proxy_mode_http">HTTP</string>
+    <string name="settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="settings_proxy_host_hint">代理主机 (如 192.168.3.2)</string>
+    <string name="settings_proxy_port_hint">端口 (如 7890)</string>
+    <string name="settings_save">保存</string>
+    <string name="settings_test_conn">测试连通</string>
+    <string name="settings_refresh_schema">刷新接口配置</string>
+    <string name="settings_video_cap">视频上限</string>
+    <string name="settings_clear_cache">清理缓存</string>
+    <string name="settings_logout">退出登录</string>
+</resources>

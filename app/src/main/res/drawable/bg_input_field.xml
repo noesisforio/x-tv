@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Official X.com dark input box: pure #000000 bg, #333639 border, #1D9BF0 focus border -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/bg" />
+            <stroke android:width="2dp" android:color="@color/x_blue" />
+            <corners android:radius="6dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/bg" />
+            <stroke android:width="1dp" android:color="@color/spine" />
+            <corners android:radius="6dp" />
+        </shape>
+    </item>
+</selector>

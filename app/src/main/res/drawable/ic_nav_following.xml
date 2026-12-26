@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Google Material Icons Rounded: toys (4-blade rounded pinwheel - outlined) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#F3F5F7"
+        android:pathData="M12,12 C12,9.24 14.24,7 17,7 C19.76,7 22,9.24 22,12 H12 Z M12,12 C9.24,12 7,9.76 7,7 C7,4.24 9.24,2 12,2 V12 Z M12,12 C12,14.76 9.76,17 7,17 C4.24,17 2,14.76 2,12 H12 Z M12,12 C14.76,12 17,14.24 17,17 C17,19.76 14.76,22 12,22 V12 Z"
+        android:fillAlpha="0"
+        android:strokeColor="#F3F5F7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+</vector>

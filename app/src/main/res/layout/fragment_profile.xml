@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- Full-height 2-Column Waterfall RecyclerView with Full-Span Profile Header -->
+    <com.xlinetv.app.ui.TvFeedRecyclerView
+        android:id="@+id/rvProfileFeed"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:paddingStart="10dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="48dp"
+        android:scrollbars="none" />
+
+    <ProgressBar
+        android:id="@+id/progressProfile"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_gravity="center"
+        android:indeterminateTint="@color/x_blue"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tvProfileEmpty"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginTop="72dp"
+        android:text="@string/status_empty"
+        android:textColor="@color/ink2"
+        android:textSize="16sp"
+        android:visibility="gone" />
+</FrameLayout>

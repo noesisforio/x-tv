@@ -1,0 +1,30 @@
+{
+  "manifest_version": 2,
+  "name": "XLineAuthBridge",
+  "version": "1.1",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "xline-auth-bridge@xlinetv.app"
+    }
+  },
+  "permissions": [
+    "cookies",
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons",
+    "https://x.com/*",
+    "https://*.x.com/*",
+    "https://twitter.com/*",
+    "https://*.twitter.com/*"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://x.com/*", "https://*.x.com/*", "https://twitter.com/*", "https://*.twitter.com/*"],
+      "js": ["tv_input_fix.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

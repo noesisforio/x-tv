@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal">
+
+    <!-- Ultra-clean Icon-Only Left Sidebar (76dp): For You / Following / Search / Bookmarks / Avatar -->
+    <LinearLayout
+        android:id="@+id/leftRail"
+        android:layout_width="76dp"
+        android:layout_height="match_parent"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingTop="18dp"
+        android:paddingBottom="18dp">
+
+        <!-- Official X Logo -->
+        <ImageView
+            android:id="@+id/ivBrandMark"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginBottom="24dp"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/ic_brand_mark" />
+
+        <!-- 1. For You (推荐 - Small House) -->
+        <FrameLayout
+            android:id="@+id/navForYou"
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_rail_item"
+            android:focusable="true"
+            android:nextFocusDown="@id/navFollowing"
+            android:nextFocusRight="@id/contentContainer">
+
+            <ImageView
+                android:id="@+id/ivNavHome"
+                android:layout_width="25dp"
+                android:layout_height="25dp"
+                android:layout_gravity="center"
+                android:contentDescription="为你推荐"
+                android:src="@drawable/ic_nav_home" />
+        </FrameLayout>
+
+        <!-- 2. Following (关注 - 4-Blade Pinwheel) -->
+        <FrameLayout
+            android:id="@+id/navFollowing"
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_rail_item"
+            android:focusable="true"
+            android:nextFocusDown="@id/navSearch"
+            android:nextFocusRight="@id/contentContainer"
+            android:nextFocusUp="@id/navForYou">
+
+            <ImageView
+                android:id="@+id/ivNavFollowing"
+                android:layout_width="25dp"
+                android:layout_height="25dp"
+                android:layout_gravity="center"
+                android:contentDescription="正在关注"
+                android:src="@drawable/ic_nav_following" />
+        </FrameLayout>
+
+        <!-- 3. Search (搜索) -->
+        <FrameLayout
+            android:id="@+id/navSearch"
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_rail_item"
+            android:focusable="true"
+            android:nextFocusDown="@id/navBookmarks"
+            android:nextFocusRight="@id/contentContainer"
+            android:nextFocusUp="@id/navFollowing">
+
+            <ImageView
+                android:id="@+id/ivNavSearch"
+                android:layout_width="25dp"
+                android:layout_height="25dp"
+                android:layout_gravity="center"
+                android:contentDescription="搜索"
+                android:src="@drawable/ic_nav_search" />
+        </FrameLayout>
+
+        <!-- 4. Bookmarks (书签) -->
+        <FrameLayout
+            android:id="@+id/navBookmarks"
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:background="@drawable/bg_rail_item"
+            android:focusable="true"
+            android:nextFocusDown="@id/navProfile"
+            android:nextFocusRight="@id/contentContainer"
+            android:nextFocusUp="@id/navSearch">
+
+            <ImageView
+                android:id="@+id/ivNavBookmarks"
+                android:layout_width="25dp"
+                android:layout_height="25dp"
+                android:layout_gravity="center"
+                android:contentDescription="书签"
+                android:src="@drawable/ic_nav_bookmark" />
+        </FrameLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <!-- Bottom Circular Avatar -> Profile Center -->
+        <FrameLayout
+            android:id="@+id/navProfile"
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:background="@drawable/bg_rail_item"
+            android:focusable="true"
+            android:nextFocusRight="@id/contentContainer"
+            android:nextFocusUp="@id/navBookmarks"
+            android:padding="5dp">
+
+            <ImageView
+                android:id="@+id/ivSidebarAvatar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_avatar_placeholder"
+                android:contentDescription="个人资料"
+                android:scaleType="centerCrop" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <View
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:background="@color/hair" />
+
+    <FrameLayout
+        android:id="@+id/contentContainer"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1" />
+</LinearLayout>

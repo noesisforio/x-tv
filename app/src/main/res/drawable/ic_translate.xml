@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minimal geometric Globe icon matching X.com linear action bar weight -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M12,3 A9,9 0 1,1 11.99,3 Z"
+        android:strokeColor="#1D9BF0"
+        android:strokeWidth="1.75" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M12,3 C9.3,6 8.2,9 8.2,12 C8.2,15 9.3,18 12,21 C14.7,18 15.8,15 15.8,12 C15.8,9 14.7,6 12,3 Z"
+        android:strokeColor="#1D9BF0"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.65" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M3.5,12 H20.5"
+        android:strokeColor="#1D9BF0"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.65" />
+</vector>

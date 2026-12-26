@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Official Google Material Icons Rounded: bookmark (solid white) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="36dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M17,3 H7 c-1.1,0 -2,0.9 -2,2 v16 l7,-3 7,3 V5 c0,-1.1 -0.9,-2 -2,-2 z" />
+</vector>

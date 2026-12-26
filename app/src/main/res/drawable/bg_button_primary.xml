@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Official X.com primary pill button: crisp white #EFF3F4 fill, blue ring on TV focus -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFFFFF" />
+            <stroke android:width="2.5dp" android:color="@color/x_blue" />
+            <corners android:radius="999dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#EFF3F4" />
+            <corners android:radius="999dp" />
+        </shape>
+    </item>
+</selector>

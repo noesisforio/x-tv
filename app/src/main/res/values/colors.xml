@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Official X.com Lights Out (Pure Black) palette -->
+    <color name="bg">#000000</color>
+    <color name="surface">#16181C</color>
+    <color name="raised">#202327</color>
+    <color name="ink">#E7E9EA</color>
+    <color name="ink_pure">#FFFFFF</color>
+    <color name="ink2">#71767B</color>
+    <color name="ink3">#536471</color>
+    <color name="spine">#2A2A2A</color>
+    <color name="hair">#1A1A1A</color>
+    <color name="hair_focus">#1D9BF0</color>
+    <color name="x_blue">#1D9BF0</color>
+    <color name="heart">#F91880</color>
+    <color name="verified">#1D9BF0</color>
+    <color name="repost_green">#00BA7C</color>
+    <color name="scrim_dark">#CC000000</color>
+    <color name="transparent">#00000000</color>
+</resources>

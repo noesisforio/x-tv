@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Crisp linear HD badge icon matching ic_translate linear weight -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Rounded outer frame -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M5,4.5 H19 C20.4,4.5 21.5,5.6 21.5,7 V17 C21.5,18.4 20.4,19.5 19,19.5 H5 C3.6,19.5 2.5,18.4 2.5,17 V7 C2.5,5.6 3.6,4.5 5,4.5 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+    <!-- H -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M6.8,9 V15 M10.6,9 V15 M6.8,12 H10.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.6" />
+    <!-- D -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M13.6,9 V15 H15.6 C17.1,15 18,13.7 18,12 C18,10.3 17.1,9 15.6,9 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.6" />
+</vector>

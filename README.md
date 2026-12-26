@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-1D9BF0?style=flat-square" alt="MIT License" /></a>
-  <a href="https://github.com/noesisforio/x-tv/releases/latest"><img src="https://img.shields.io/badge/Download-v0.1.0_APK-EFF3F4?style=flat-square&logo=android&logoColor=0F1419" alt="Download APK" /></a>
+  <a href="https://github.com/noesisforio/x-tv/releases/latest"><img src="https://img.shields.io/badge/Download-v1.0.1_APK-EFF3F4?style=flat-square&logo=android&logoColor=0F1419" alt="Download APK" /></a>
   <img src="https://img.shields.io/badge/Android_TV-5.0%2B_(API_21)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 5.0+" />
   <img src="https://img.shields.io/badge/Kotlin-Pure_Native-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin" />
   <img src="https://img.shields.io/badge/Media3-ExoPlayer-FF6F00?style=flat-square" alt="Media3" />

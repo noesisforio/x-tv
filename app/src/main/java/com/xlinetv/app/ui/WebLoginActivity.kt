@@ -1,18 +1,28 @@
 package com.xlinetv.app.ui
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
+import android.view.Choreographer
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.widget.Toast
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.pow
 import androidx.appcompat.app.AppCompatActivity
 import com.xlinetv.app.data.PrefsStore
 import com.xlinetv.app.data.ProxyMode
@@ -41,14 +51,132 @@ class WebLoginActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var cursorX = 640f
     private var cursorY = 360f
-    private var repeatAccel = 0
+    private var cursorVx = 0f
+    private var cursorVy = 0f
+    private var heldUp = false
+    private var heldDown = false
+    private var heldLeft = false
+    private var heldRight = false
+    private var holdSeconds = 0f
+    private var scrollAccum = 0f
+    private var cursorLoopRunning = false
+    private var lastFrameNanos = 0L
     private var canGoBack = false
     private var captured = false
+    private var isBrowseMode = false
+    private var currentUrl = ""
+
+    private val cursorFrameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!cursorLoopRunning || isFinishing) {
+                cursorLoopRunning = false
+                return
+            }
+            val dt = if (lastFrameNanos == 0L) {
+                0.016f
+            } else {
+                ((frameTimeNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.004f, 0.05f)
+            }
+            lastFrameNanos = frameTimeNanos
+
+            val dirX = (if (heldRight) 1f else 0f) - (if (heldLeft) 1f else 0f)
+            val dirY = (if (heldDown) 1f else 0f) - (if (heldUp) 1f else 0f)
+            val hasInput = dirX != 0f || dirY != 0f
+
+            if (hasInput) {
+                holdSeconds = (holdSeconds + dt).coerceAtMost(1.8f)
+                val t = (holdSeconds / 1.8f).coerceIn(0f, 1f)
+                // Progressive acceleration: starts gentle (220 px/s) for fine clicks, accelerates steadily up to 1900 px/s
+                val curve = t.toDouble().pow(1.45).toFloat()
+                val maxSpeed = 220f + 1680f * curve
+                val mag = hypot(dirX.toDouble(), dirY.toDouble()).toFloat().coerceAtLeast(1f)
+                val targetVx = (dirX / mag) * maxSpeed
+                val targetVy = (dirY / mag) * maxSpeed
+                val accelLerp = 1f - exp(-20f * dt)
+                cursorVx += (targetVx - cursorVx) * accelLerp
+                cursorVy += (targetVy - cursorVy) * accelLerp
+            } else {
+                holdSeconds = 0f
+                // Silky inertial glide that settles cleanly in ~120ms
+                val damping = exp(-24f * dt)
+                cursorVx *= damping
+                cursorVy *= damping
+                if (abs(cursorVx) < 4f) cursorVx = 0f
+                if (abs(cursorVy) < 4f) cursorVy = 0f
+            }
+
+            val w = b.webLoginRoot.width.coerceAtLeast(1).toFloat()
+            val h = b.webLoginRoot.height.coerceAtLeast(1).toFloat()
+            val nextX = cursorX + cursorVx * dt
+            val nextY = cursorY + cursorVy * dt
+
+            // Native 60fps APZ wheel scroll when pushing against top/bottom edge
+            val scrollEdgeBottom = h - 48f
+            val scrollEdgeTop = 16f
+            if (heldDown && nextY >= scrollEdgeBottom) {
+                dispatchSmoothWheelScroll(-1f, dt)
+            } else if (heldUp && nextY <= scrollEdgeTop) {
+                dispatchSmoothWheelScroll(1f, dt)
+            } else {
+                scrollAccum = 0f
+            }
+
+            cursorX = nextX.coerceIn(10f, w - 10f)
+            cursorY = nextY.coerceIn(10f, h - 10f)
+            updateCursorPosition()
+
+            if (hasInput || cursorVx != 0f || cursorVy != 0f) {
+                Choreographer.getInstance().postFrameCallback(this)
+            } else {
+                cursorLoopRunning = false
+                lastFrameNanos = 0L
+            }
+        }
+    }
+
+    private fun ensureCursorLoop() {
+        if (!cursorLoopRunning && !isFinishing) {
+            cursorLoopRunning = true
+            lastFrameNanos = 0L
+            Choreographer.getInstance().postFrameCallback(cursorFrameCallback)
+        }
+    }
+
+    private fun stopCursorLoop() {
+        heldUp = false
+        heldDown = false
+        heldLeft = false
+        heldRight = false
+        cursorVx = 0f
+        cursorVy = 0f
+        holdSeconds = 0f
+        scrollAccum = 0f
+        if (cursorLoopRunning) {
+            cursorLoopRunning = false
+            Choreographer.getInstance().removeFrameCallback(cursorFrameCallback)
+        }
+        lastFrameNanos = 0L
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         b = ActivityWebLoginBinding.inflate(layoutInflater)
         setContentView(b.root)
+
+        val browseUrl = intent.getStringExtra(EXTRA_BROWSE_URL)?.trim().orEmpty()
+        isBrowseMode = browseUrl.isNotBlank()
+        currentUrl = if (isBrowseMode) browseUrl else "https://x.com/i/flow/login"
+
+        if (isBrowseMode) {
+            b.layoutBrowserBar.visibility = View.VISIBLE
+            b.browserBarDivider.visibility = View.VISIBLE
+            b.tvBrowserUrl.text = currentUrl
+            b.btnBrowserBack.setOnClickListener {
+                if (canGoBack) session.goBack() else finish()
+            }
+            b.btnBrowserCopy.setOnClickListener { copyCurrentUrl() }
+            b.btnBrowserExternal.setOnClickListener { openCurrentInExternalBrowser() }
+        }
 
         val dm = resources.displayMetrics
         cursorX = dm.widthPixels * 0.5f
@@ -67,8 +195,10 @@ class WebLoginActivity : AppCompatActivity() {
         }
 
         runtime = GeckoRuntime.create(this, rtBuilder.build())
-        runtime.storageController.clearData(StorageController.ClearFlags.COOKIES)
-        installCookieBridgeExtension()
+        if (!isBrowseMode) {
+            runtime.storageController.clearData(StorageController.ClearFlags.COOKIES)
+            installCookieBridgeExtension()
+        }
 
         val sessionSettings = GeckoSessionSettings.Builder()
             .usePrivateMode(false)
@@ -87,11 +217,23 @@ class WebLoginActivity : AppCompatActivity() {
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
                 this@WebLoginActivity.canGoBack = canGoBack
             }
+
+            override fun onLocationChange(
+                session: GeckoSession,
+                url: String?,
+                perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
+                hasUserGesture: Boolean
+            ) {
+                if (!url.isNullOrBlank()) {
+                    currentUrl = url
+                    if (isBrowseMode) b.tvBrowserUrl.text = url
+                }
+            }
         }
 
         session.open(runtime)
         b.geckoViewLogin.setSession(session)
-        session.loadUri("https://x.com/i/flow/login")
+        session.loadUri(currentUrl)
     }
 
     private fun installCookieBridgeExtension() {
@@ -171,17 +313,16 @@ class WebLoginActivity : AppCompatActivity() {
             keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
 
         if (isDpadDir) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                repeatAccel = if (event.repeatCount > 0) (repeatAccel + 4).coerceAtMost(36) else 0
-                val step = 26f + repeatAccel
+            val down = event.action == KeyEvent.ACTION_DOWN
+            val up = event.action == KeyEvent.ACTION_UP
+            if (down || up) {
                 when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP -> moveCursor(0f, -step)
-                    KeyEvent.KEYCODE_DPAD_DOWN -> moveCursor(0f, step)
-                    KeyEvent.KEYCODE_DPAD_LEFT -> moveCursor(-step, 0f)
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> moveCursor(step, 0f)
+                    KeyEvent.KEYCODE_DPAD_UP -> heldUp = down
+                    KeyEvent.KEYCODE_DPAD_DOWN -> heldDown = down
+                    KeyEvent.KEYCODE_DPAD_LEFT -> heldLeft = down
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> heldRight = down
                 }
-            } else if (event.action == KeyEvent.ACTION_UP) {
-                repeatAccel = 0
+                if (down) ensureCursorLoop()
             }
             return true
         }
@@ -190,6 +331,11 @@ class WebLoginActivity : AppCompatActivity() {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 tapAtCursor()
             }
+            return true
+        }
+
+        if (keyCode == KeyEvent.KEYCODE_MENU && event.action == KeyEvent.ACTION_DOWN && isBrowseMode) {
+            copyCurrentUrl()
             return true
         }
 
@@ -205,34 +351,38 @@ class WebLoginActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private fun moveCursor(dx: Float, dy: Float) {
-        val w = b.webLoginRoot.width.coerceAtLeast(1).toFloat()
-        val h = b.webLoginRoot.height.coerceAtLeast(1).toFloat()
-        val nextY = cursorY + dy
-        if (nextY > h - 56f && dy > 0) {
-            scrollGecko(140f)
-        } else if (nextY < 56f && dy < 0) {
-            scrollGecko(-140f)
-        }
-        cursorX = (cursorX + dx).coerceIn(12f, w - 12f)
-        cursorY = nextY.coerceIn(12f, h - 12f)
-        updateCursorPosition()
-    }
+    private fun dispatchSmoothWheelScroll(direction: Float, dt: Float) {
+        // Native mouse-wheel AXIS_VSCROLL triggers GeckoView's 60fps APZ smooth compositor scroll
+        val holdRatio = (holdSeconds / 1.8f).coerceIn(0f, 1f)
+        val ticksPerSecond = 16f + 32f * holdRatio
+        scrollAccum += direction * ticksPerSecond * dt
+        if (abs(scrollAccum) < 0.25f) return
+        val vScroll = scrollAccum
+        scrollAccum = 0f
 
-    private fun scrollGecko(deltaY: Float) {
         val now = SystemClock.uptimeMillis()
-        val startY = b.webLoginRoot.height * 0.5f
-        val endY = startY - deltaY
-        val cx = b.webLoginRoot.width * 0.5f
-        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, cx, startY, 0)
-        val move = MotionEvent.obtain(now, now + 20L, MotionEvent.ACTION_MOVE, cx, endY, 0)
-        val up = MotionEvent.obtain(now, now + 40L, MotionEvent.ACTION_UP, cx, endY, 0)
-        b.geckoViewLogin.dispatchTouchEvent(down)
-        b.geckoViewLogin.dispatchTouchEvent(move)
-        b.geckoViewLogin.dispatchTouchEvent(up)
-        down.recycle()
-        move.recycle()
-        up.recycle()
+        val loc = IntArray(2)
+        b.geckoViewLogin.getLocationInWindow(loc)
+        val px = (cursorX - loc[0]).coerceIn(8f, (b.geckoViewLogin.width - 8).coerceAtLeast(8).toFloat())
+        val py = (b.geckoViewLogin.height * 0.5f).coerceAtLeast(8f)
+
+        val props = arrayOf(MotionEvent.PointerProperties().apply {
+            id = 0
+            toolType = MotionEvent.TOOL_TYPE_MOUSE
+        })
+        val coords = arrayOf(MotionEvent.PointerCoords().apply {
+            x = px
+            y = py
+            setAxisValue(MotionEvent.AXIS_VSCROLL, vScroll)
+        })
+        val ev = MotionEvent.obtain(
+            now, now, MotionEvent.ACTION_SCROLL,
+            1, props, coords,
+            0, 0, 1f, 1f, 0, 0,
+            InputDevice.SOURCE_MOUSE, 0
+        )
+        b.geckoViewLogin.dispatchGenericMotionEvent(ev)
+        ev.recycle()
     }
 
     private fun updateCursorPosition() {
@@ -240,10 +390,42 @@ class WebLoginActivity : AppCompatActivity() {
         b.tvCursor.translationY = cursorY - 12f
     }
 
+    private fun copyCurrentUrl() {
+        val urlToCopy = currentUrl.trim()
+        if (urlToCopy.isNotBlank()) {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText("url", urlToCopy))
+            Toast.makeText(this, "已复制链接", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openCurrentInExternalBrowser() {
+        val url = currentUrl.trim()
+        if (url.isBlank()) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Toast.makeText(this, "电视未安装外部浏览器", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun tapAtCursor() {
         val now = SystemClock.uptimeMillis()
-        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, cursorX, cursorY, 0)
-        val up = MotionEvent.obtain(now, now + 45L, MotionEvent.ACTION_UP, cursorX, cursorY, 0)
+        if (isBrowseMode && b.layoutBrowserBar.visibility == View.VISIBLE && cursorY < b.layoutBrowserBar.height) {
+            val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, cursorX, cursorY, 0)
+            val up = MotionEvent.obtain(now, now + 45L, MotionEvent.ACTION_UP, cursorX, cursorY, 0)
+            b.layoutBrowserBar.dispatchTouchEvent(down)
+            b.layoutBrowserBar.dispatchTouchEvent(up)
+            down.recycle()
+            up.recycle()
+            return
+        }
+        val loc = IntArray(2)
+        b.geckoViewLogin.getLocationInWindow(loc)
+        val localX = cursorX - loc[0]
+        val localY = cursorY - loc[1]
+        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, localX, localY, 0)
+        val up = MotionEvent.obtain(now, now + 45L, MotionEvent.ACTION_UP, localX, localY, 0)
         b.geckoViewLogin.dispatchTouchEvent(down)
         b.geckoViewLogin.dispatchTouchEvent(up)
         down.recycle()
@@ -268,7 +450,13 @@ class WebLoginActivity : AppCompatActivity() {
         b.webLoginRoot.viewTreeObserver.addOnGlobalLayoutListener(imeLayoutListener)
     }
 
+    override fun onPause() {
+        stopCursorLoop()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        stopCursorLoop()
         b.webLoginRoot.viewTreeObserver.removeOnGlobalLayoutListener(imeLayoutListener)
         try {
             b.geckoViewLogin.releaseSession()
@@ -284,5 +472,6 @@ class WebLoginActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_AUTH_TOKEN = "auth_token"
         const val EXTRA_CT0 = "ct0"
+        const val EXTRA_BROWSE_URL = "browse_url"
     }
 }

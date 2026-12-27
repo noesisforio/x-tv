@@ -100,6 +100,21 @@
             android:textColor="@color/ink"
             android:textSize="15sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnProfileFollow"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_button_primary"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:text="关注"
+            android:textColor="@color/bg"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- Unified 4 Profile Tabs (Self & Others): 帖子 | 回复 | 转贴 | 视频/图片(可切换) -->

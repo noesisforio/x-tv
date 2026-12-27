@@ -64,6 +64,7 @@ class SettingsFragment : Fragment() {
         updateTranslateUi(prefs.autoTranslate)
         updateAutoplayUi(prefs.videoAutoPlayNext)
         updateVideoCapUi(prefs.videoMaxHeight)
+        updateBrowserUi(prefs.useBuiltInBrowser)
     }
 
     private fun wireRows() {
@@ -87,9 +88,19 @@ class SettingsFragment : Fragment() {
         }
 
         b.rowVideoCap.setOnClickListener {
-            val next = if (prefs.videoMaxHeight <= 720) 1080 else 720
+            val next = when (prefs.videoMaxHeight) {
+                720 -> 1080
+                1080 -> 0
+                else -> 720
+            }
             prefs.videoMaxHeight = next
             updateVideoCapUi(next)
+        }
+
+        b.rowBuiltInBrowser.setOnClickListener {
+            val next = !prefs.useBuiltInBrowser
+            prefs.useBuiltInBrowser = next
+            updateBrowserUi(next)
         }
 
         b.rowRefreshSchema.setOnClickListener {
@@ -134,7 +145,18 @@ class SettingsFragment : Fragment() {
     }
 
     private fun updateVideoCapUi(cap: Int) {
-        b.tvVideoCapValue.text = if (cap <= 720) "720p" else "1080p"
+        b.tvVideoCapValue.text = when {
+            cap <= 0 -> "原画"
+            cap <= 720 -> "720p"
+            else -> "1080p"
+        }
+    }
+
+    private fun updateBrowserUi(useBuiltIn: Boolean) {
+        b.tvBrowserValue.text = if (useBuiltIn) "内置浏览器" else "系统浏览器"
+        b.tvBrowserValue.setTextColor(
+            ContextCompat.getColor(requireContext(), if (useBuiltIn) R.color.x_blue else R.color.ink2)
+        )
     }
 
     override fun onDestroyView() {

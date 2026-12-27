@@ -3,6 +3,7 @@ package com.xlinetv.app
 import android.app.Application
 import android.content.ComponentCallbacks2
 import com.bumptech.glide.Glide
+import com.xlinetv.app.data.HistoryStore
 import com.xlinetv.app.data.PrefsStore
 import com.xlinetv.app.data.ProxyHttpClient
 import com.xlinetv.app.data.TweetTranslator
@@ -23,6 +24,8 @@ class XLineApp : Application() {
         private set
     lateinit var translator: TweetTranslator
         private set
+    lateinit var history: HistoryStore
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -32,6 +35,7 @@ class XLineApp : Application() {
         api = XApiClient(prefs, httpClient)
         auth = XAuthClient(prefs, httpClient)
         translator = TweetTranslator(httpClient)
+        history = HistoryStore(this)
         ProxyGlideRegistrar.register(this, httpClient)
     }
 

@@ -32,7 +32,7 @@ class ImageViewerActivity : AppCompatActivity() {
     }
 
     /**
-     * @param slideDir 0 = initial load, +1 = DPAD_DOWN (next photo), -1 = DPAD_UP (previous photo)
+     * @param slideDir 0 = initial load, +1 = DPAD_RIGHT (next photo), -1 = DPAD_LEFT (previous photo)
      */
     private fun render(slideDir: Int) {
         val url = urls[index]
@@ -41,7 +41,7 @@ class ImageViewerActivity : AppCompatActivity() {
         val targetH = dm.heightPixels.coerceAtMost(720)
 
         if (slideDir != 0) {
-            val screenH = b.imageRoot.height.coerceAtLeast(720).toFloat()
+            val screenW = b.imageRoot.width.coerceAtLeast(1280).toFloat()
             val prevDrawable = b.ivFullImage.drawable?.constantState?.newDrawable(resources)?.mutate()
                 ?: b.ivFullImage.drawable
             if (prevDrawable != null) {
@@ -49,11 +49,11 @@ class ImageViewerActivity : AppCompatActivity() {
                 b.ivOutgoingImage.setImageDrawable(prevDrawable)
                 b.ivOutgoingImage.visibility = View.VISIBLE
                 b.ivOutgoingImage.alpha = 1f
-                b.ivOutgoingImage.translationY = 0f
+                b.ivOutgoingImage.translationX = 0f
                 b.ivOutgoingImage.animate()
-                    .translationY(-slideDir * screenH)
+                    .translationX(-slideDir * screenW)
                     .alpha(0.25f)
-                    .setDuration(440L)
+                    .setDuration(420L)
                     .setInterpolator(slideInterpolator)
                     .withEndAction {
                         b.ivOutgoingImage.visibility = View.GONE
@@ -63,12 +63,12 @@ class ImageViewerActivity : AppCompatActivity() {
             }
 
             b.ivFullImage.animate().cancel()
-            b.ivFullImage.translationY = slideDir * screenH
+            b.ivFullImage.translationX = slideDir * screenW
             b.ivFullImage.alpha = 0.65f
             b.ivFullImage.animate()
-                .translationY(0f)
+                .translationX(0f)
                 .alpha(1f)
-                .setDuration(480L)
+                .setDuration(460L)
                 .setInterpolator(slideInterpolator)
                 .start()
         }
@@ -99,14 +99,14 @@ class ImageViewerActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
-                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     if (index < urls.lastIndex) {
                         index++
                         render(slideDir = 1)
                     }
                     return true
                 }
-                KeyEvent.KEYCODE_DPAD_UP -> {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
                     if (index > 0) {
                         index--
                         render(slideDir = -1)

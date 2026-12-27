@@ -54,6 +54,7 @@ class SearchFragment : Fragment() {
     private var isLoading: Boolean = false
     private var searchJob: Job? = null
     private var lanSearchServer: LanSearchServer? = null
+    private var lastFocusedResultPos: Int = 0
 
     private val syncLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -256,7 +257,7 @@ class SearchFragment : Fragment() {
                 KeyEvent.KEYCODE_DPAD_LEFT -> { (activity as? MainActivity)?.focusActiveRailItem(); true }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> { b.tabSearchLatest.requestFocus(); true }
                 KeyEvent.KEYCODE_DPAD_UP -> { b.etSearchQuery.requestFocus(); true }
-                KeyEvent.KEYCODE_DPAD_DOWN -> { focusFirstResult(); true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { focusSearchResults(); true }
                 else -> false
             }
         }
@@ -266,7 +267,7 @@ class SearchFragment : Fragment() {
                 KeyEvent.KEYCODE_DPAD_LEFT -> { b.tabSearchTop.requestFocus(); true }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> { b.tabSearchMedia.requestFocus(); true }
                 KeyEvent.KEYCODE_DPAD_UP -> { b.etSearchQuery.requestFocus(); true }
-                KeyEvent.KEYCODE_DPAD_DOWN -> { focusFirstResult(); true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { focusSearchResults(); true }
                 else -> false
             }
         }
@@ -276,10 +277,17 @@ class SearchFragment : Fragment() {
                 KeyEvent.KEYCODE_DPAD_LEFT -> { b.tabSearchLatest.requestFocus(); true }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> true
                 KeyEvent.KEYCODE_DPAD_UP -> { b.btnDoSearch.requestFocus(); true }
-                KeyEvent.KEYCODE_DPAD_DOWN -> { focusFirstResult(); true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { focusSearchResults(); true }
                 else -> false
             }
         }
+    }
+
+    private fun setTopControlsLocked(locked: Boolean) {
+        if (_b == null) return
+        val mode = if (locked) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
+        if (b.searchTopBar.descendantFocusability != mode) b.searchTopBar.descendantFocusability = mode
+        if (b.searchTabBar.descendantFocusability != mode) b.searchTabBar.descendantFocusability = mode
     }
 
     private fun setupResultsList() {
@@ -292,9 +300,11 @@ class SearchFragment : Fragment() {
             onFocusRail = { (activity as? MainActivity)?.focusActiveRailItem() },
             onRequestTranslate = { tweet -> requestAutoTranslate(tweet) },
             onRequestTranslateQuote = { tweet -> requestAutoTranslateQuote(tweet) },
-            onLongPressTranslate = { tweet -> handleLongPressTranslate(tweet) },
+            onLongPressTranslate = { tweet -> handleSearchCardLongPress(tweet) },
             onLoadMore = { loadResults(append = true) },
             onItemFocused = { pos ->
+                lastFocusedResultPos = pos
+                setTopControlsLocked(true)
                 if (!isLoading && bottomCursor != null && pos >= resultsAdapter.currentItems().size - 4) {
                     loadResults(append = true)
                 }
@@ -304,8 +314,8 @@ class SearchFragment : Fragment() {
         b.rvSearchResults.layoutManager = TvStaggeredGridLayoutManager(requireContext(), 2)
         b.rvSearchResults.adapter = resultsAdapter
         b.rvSearchResults.itemAnimator = null
-        b.rvSearchResults.setItemViewCacheSize(4)
         b.rvSearchResults.onReachTopUp = {
+            setTopControlsLocked(false)
             val tab = activeTabView()
             tab.requestFocus()
             tab
@@ -349,9 +359,11 @@ class SearchFragment : Fragment() {
         if (!append) {
             searchJob?.cancel()
             bottomCursor = null
+            lastFocusedResultPos = 0
+            setTopControlsLocked(false)
             b.tvSearchEmpty.visibility = View.GONE
             b.progressSearch.visibility = View.VISIBLE
-            resultsAdapter.setLoadMoreState(hasMore = false, loading = false)
+            resultsAdapter.setLoadMoreState(hasMore = false, loading = false, showFooter = false)
         } else {
             resultsAdapter.setLoadMoreState(hasMore = true, loading = true)
         }
@@ -370,22 +382,27 @@ class SearchFragment : Fragment() {
                 bottomCursor = page.bottomCursor
                 val hasMore = !bottomCursor.isNullOrBlank()
                 if (append) {
-                    resultsAdapter.appendItems(page.items)
-                    resultsAdapter.setLoadMoreState(hasMore = hasMore, loading = false)
+                    val added = resultsAdapter.appendItems(page.items)
+                    val stillHasMore = hasMore && added > 0
+                    if (!stillHasMore) bottomCursor = null
+                    resultsAdapter.setLoadMoreState(hasMore = stillHasMore, loading = false)
                 } else {
                     resultsAdapter.submitList(page.items)
-                    resultsAdapter.setLoadMoreState(hasMore = hasMore && page.items.isNotEmpty(), loading = false)
+                    resultsAdapter.setLoadMoreState(hasMore = hasMore, loading = false, showFooter = page.items.isNotEmpty())
                     b.tvSearchEmpty.visibility = if (page.items.isEmpty()) View.VISIBLE else View.GONE
                     b.tvSearchEmpty.text = "未找到相关内容"
                     if (page.items.isNotEmpty()) {
                         b.rvSearchResults.scrollToPosition(0)
-                        b.rvSearchResults.post { if (_b != null) focusFirstResult() }
+                        b.rvSearchResults.post { if (_b != null) focusSearchResults(preferTop = true) }
+                    } else {
+                        setTopControlsLocked(false)
                     }
                 }
             }.onFailure { err ->
                 resultsAdapter.setLoadMoreState(hasMore = !bottomCursor.isNullOrBlank(), loading = false)
                 val msg = err.message ?: "搜索失败"
                 if (resultsAdapter.currentItems().isEmpty()) {
+                    setTopControlsLocked(false)
                     b.tvSearchEmpty.visibility = View.VISIBLE
                     b.tvSearchEmpty.text = msg
                 } else {
@@ -399,6 +416,8 @@ class SearchFragment : Fragment() {
         if (_b == null || !showingResults || activeQuery.isBlank()) return
         b.rvSearchResults.stopScroll()
         b.rvSearchResults.scrollToPosition(0)
+        setTopControlsLocked(false)
+        activeTabView().requestFocus()
         Toast.makeText(requireContext(), "正在刷新...", Toast.LENGTH_SHORT).show()
         loadResults(append = false)
     }
@@ -415,6 +434,7 @@ class SearchFragment : Fragment() {
 
     private fun showRecentPanel() {
         showingResults = false
+        setTopControlsLocked(false)
         searchJob?.cancel()
         isLoading = false
         b.progressSearch.visibility = View.GONE
@@ -431,6 +451,7 @@ class SearchFragment : Fragment() {
     }
 
     private fun focusBelowSearchBar() {
+        setTopControlsLocked(false)
         if (showingResults) {
             activeTabView().requestFocus()
         } else if (recentAdapter.itemCount > 0) {
@@ -438,9 +459,26 @@ class SearchFragment : Fragment() {
         }
     }
 
-    private fun focusFirstResult() {
-        b.rvSearchResults.findViewHolderForAdapterPosition(0)?.itemView
-            ?.findViewById<View>(R.id.layoutTweetRoot)?.requestFocus()
+    private fun focusSearchResults(preferTop: Boolean = false) {
+        if (resultsAdapter.currentItems().isEmpty()) return
+        val targetView = (if (!preferTop) {
+            b.rvSearchResults.findViewHolderForAdapterPosition(lastFocusedResultPos)?.itemView
+        } else null)
+            ?: b.rvSearchResults.findViewHolderForAdapterPosition(0)?.itemView
+            ?: b.rvSearchResults.getChildAt(0)
+
+        if (targetView != null) {
+            val focusTarget = targetView.findViewById<View>(R.id.layoutTweetRoot) ?: targetView
+            focusTarget.requestFocus()
+        } else {
+            b.rvSearchResults.scrollToPosition(0)
+            b.rvSearchResults.post {
+                if (_b == null) return@post
+                val v = b.rvSearchResults.findViewHolderForAdapterPosition(0)?.itemView
+                    ?: b.rvSearchResults.getChildAt(0)
+                (v?.findViewById<View>(R.id.layoutTweetRoot) ?: v)?.requestFocus()
+            }
+        }
     }
 
     private fun activeTabView(): View = when (currentProduct) {
@@ -510,6 +548,22 @@ class SearchFragment : Fragment() {
             val zh = app.translator.translateToZh("q_${quote.id}", quote.text)
             if (_b != null && !zh.isNullOrBlank()) resultsAdapter.updateQuoteTranslationById(tweet.id, zh)
         }
+    }
+
+    private fun handleSearchCardLongPress(tweet: TweetItem) {
+        val handleLabel = if (tweet.authorHandle.isNotBlank()) "@${tweet.authorHandle}" else tweet.authorName
+        TweetMenuDialog.show(
+            context = requireContext(),
+            primaryIconRes = R.drawable.ic_menu_not_interested,
+            primaryLabel = "该帖子没有帮助",
+            headerLabel = handleLabel,
+            primaryDesc = "从当前搜索结果中隐藏此条内容",
+            onPrimaryClick = {
+                resultsAdapter.removeItemById(tweet.id)
+                Toast.makeText(requireContext(), "已标记该帖子没有帮助", Toast.LENGTH_SHORT).show()
+            },
+            onTranslateClick = { handleLongPressTranslate(tweet) }
+        )
     }
 
     private fun handleLongPressTranslate(tweet: TweetItem) {

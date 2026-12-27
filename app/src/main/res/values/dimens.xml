@@ -4,7 +4,7 @@
     <dimen name="feed_max_width">740dp</dimen>
     <dimen name="avatar_size">44dp</dimen>
     <dimen name="avatar_small">22dp</dimen>
-    <dimen name="spine_width">2dp</dimen>
+    <dimen name="spine_width">1.5dp</dimen>
     <dimen name="card_radius">16dp</dimen>
     <dimen name="rail_pill_radius">999dp</dimen>
 

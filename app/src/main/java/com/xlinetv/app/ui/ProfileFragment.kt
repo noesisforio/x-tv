@@ -96,6 +96,7 @@ class ProfileFragment : Fragment() {
             onProfileOpenSettings = {
                 (activity as? MainActivity)?.selectTab(FeedTab.SETTINGS, focusContent = true)
             },
+            onProfileToggleFollow = { toggleFollowProfile() },
             onProfileFocusBack = {
                 (activity as? ProfileActivity)?.focusBackButton()
             },
@@ -152,6 +153,40 @@ class ProfileFragment : Fragment() {
         )
 
         loadProfileHeaderAndFeed()
+    }
+
+    private fun toggleFollowProfile() {
+        val current = profile ?: return
+        if (isOwnProfile) return
+        val nextFollowing = !current.isFollowing
+        val nextFollowers = (current.followersCount + if (nextFollowing) 1 else -1).coerceAtLeast(0)
+        val updated = current.copy(isFollowing = nextFollowing, followersCount = nextFollowers)
+        profile = updated
+        adapter.setProfileHeader(updated, currentTab, lastMediaSubTab)
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val res = XLineApp.instance.api.setFollowing(
+                screenName = current.handle,
+                userId = current.restId,
+                follow = nextFollowing
+            )
+            if (_b == null) return@launch
+            if (res.isSuccess) {
+                Toast.makeText(
+                    requireContext(),
+                    if (nextFollowing) "已关注 @${current.handle}" else "已取消关注 @${current.handle}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                profile = current
+                adapter.setProfileHeader(current, currentTab, lastMediaSubTab)
+                Toast.makeText(
+                    requireContext(),
+                    res.exceptionOrNull()?.message ?: "操作失败",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
     }
 
     fun focusActiveTab() {
@@ -225,7 +260,7 @@ class ProfileFragment : Fragment() {
             bottomCursor = null
             b.progressProfile.visibility = View.VISIBLE
             b.tvProfileEmpty.visibility = View.GONE
-            adapter.setLoadMoreState(hasMore = false, loading = false)
+            adapter.setLoadMoreState(hasMore = false, loading = false, showFooter = false)
         } else {
             adapter.setLoadMoreState(hasMore = true, loading = true)
         }
@@ -246,11 +281,13 @@ class ProfileFragment : Fragment() {
                 bottomCursor = page.bottomCursor
                 val hasMore = !bottomCursor.isNullOrBlank()
                 if (append) {
-                    adapter.appendItems(page.items)
-                    adapter.setLoadMoreState(hasMore = hasMore, loading = false)
+                    val added = adapter.appendItems(page.items)
+                    val stillHasMore = hasMore && added > 0
+                    if (!stillHasMore) bottomCursor = null
+                    adapter.setLoadMoreState(hasMore = stillHasMore, loading = false)
                 } else {
                     adapter.submitList(page.items)
-                    adapter.setLoadMoreState(hasMore = hasMore && page.items.isNotEmpty(), loading = false)
+                    adapter.setLoadMoreState(hasMore = hasMore, loading = false, showFooter = page.items.isNotEmpty())
                     b.tvProfileEmpty.visibility = if (page.items.isEmpty()) View.VISIBLE else View.GONE
                     b.tvProfileEmpty.text = getString(R.string.status_empty)
                 }

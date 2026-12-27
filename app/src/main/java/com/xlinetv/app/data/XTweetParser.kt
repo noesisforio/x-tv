@@ -26,11 +26,29 @@ object XTweetParser {
         val data = root.optJSONObject("data") ?: return TweetDetailPage(null, emptyList())
         val instructions = findInstructions(data)
         if (instructions != null) {
-            val page = extractFromInstructions(instructions, maxVideoHeight, flattenModules = true)
+            val page = extractFromInstructions(
+                instructions,
+                maxVideoHeight,
+                flattenModules = true,
+                detailFocalId = focalTweetId
+            )
             val focalIdx = page.items.indexOfFirst { it.id == focalTweetId }
             val focal = if (focalIdx >= 0) page.items[focalIdx] else page.items.firstOrNull()
-            // Strictly keep ONLY tweets AFTER focalTweetId as replies (never treat ancestor/parent tweets as replies!)
-            val replies = if (focalIdx >= 0) page.items.drop(focalIdx + 1) else emptyList()
+            val focalHandle = focal?.authorHandle?.trim().orEmpty()
+            val focalConvId = focal?.conversationId?.trim().orEmpty()
+            // Strictly keep ONLY tweets AFTER focalTweetId as replies, and drop unrelated Discover-more tweets
+            val replies = if (focalIdx >= 0) {
+                page.items.drop(focalIdx + 1)
+                    .filter { r ->
+                        val rc = r.conversationId.trim()
+                        focalConvId.isBlank() || rc.isBlank() || rc == focalConvId
+                    }
+                    .map { r ->
+                        if (focalHandle.isNotBlank() && r.authorHandle.equals(focalHandle, ignoreCase = true)) {
+                            r.copy(isFocalAuthorReply = true)
+                        } else r
+                    }
+            } else emptyList()
             return TweetDetailPage(focal, replies)
         }
         val single = parseTweetResult(
@@ -84,6 +102,8 @@ object XTweetParser {
             ?: legacy?.optInt("friends_count", 0) ?: 0
         val followers = relCounts?.optInt("followers", -1)?.takeIf { it >= 0 }
             ?: legacy?.optInt("followers_count", 0) ?: 0
+        val isFollowing = userResult.optJSONObject("relationship_perspectives")?.optBoolean("following", false) == true ||
+            legacy?.optBoolean("following", false) == true
 
         return UserProfile(
             restId = restId,
@@ -94,7 +114,8 @@ object XTweetParser {
             bio = bio,
             isVerified = verified,
             followingCount = following,
-            followersCount = followers
+            followersCount = followers,
+            isFollowing = isFollowing
         )
     }
 
@@ -122,13 +143,17 @@ object XTweetParser {
     private fun extractFromInstructions(
         instructions: JSONArray,
         maxVideoHeight: Int,
-        flattenModules: Boolean = false
+        flattenModules: Boolean = false,
+        detailFocalId: String? = null
     ): FeedPage {
         val tweets = ArrayList<TweetItem>()
         val seenIds = HashSet<String>()
         var bottomCursor: String? = null
+        var passedFocal = false
+        var hitDiscoverMore = false
 
         for (i in 0 until instructions.length()) {
+            if (hitDiscoverMore) break
             val inst = instructions.optJSONObject(i) ?: continue
             val entryList = ArrayList<JSONObject>()
             val entries = inst.optJSONArray("entries") ?: inst.optJSONArray("moduleItems")
@@ -143,6 +168,12 @@ object XTweetParser {
             for (entry in entryList) {
                 val entryId = entry.optString("entryId")
                 val content = entry.optJSONObject("content") ?: entry.optJSONObject("item") ?: continue
+
+                // In TweetDetail: stop immediately once X starts appending "Discover more" / related recommended tweets!
+                if (detailFocalId != null && passedFocal && isDiscoverOrRelatedEntry(entryId, content)) {
+                    hitDiscoverMore = true
+                    break
+                }
 
                 val cursorVal = extractBottomCursor(content, entryId)
                 if (cursorVal != null) {
@@ -168,6 +199,9 @@ object XTweetParser {
                     val item = parseTweetResult(directTweet, maxVideoHeight)
                     if (item != null && seenIds.add(item.id)) {
                         tweets.add(item)
+                        if (detailFocalId != null && item.id == detailFocalId) {
+                            passedFocal = true
+                        }
                     }
                     continue
                 }
@@ -196,6 +230,9 @@ object XTweetParser {
                         val parsed = parseTweetResult(modTweet, maxVideoHeight)
                         if (parsed != null && seenIds.add(parsed.id)) {
                             chain.add(parsed)
+                            if (detailFocalId != null && parsed.id == detailFocalId) {
+                                passedFocal = true
+                            }
                         }
                     }
                     if (chain.isEmpty()) continue
@@ -205,7 +242,18 @@ object XTweetParser {
                         entryId.contains("profile-grid", ignoreCase = true) ||
                         entryId.contains("media", ignoreCase = true)
                     if (flattenModules || isGridModule || chain.size == 1) {
-                        tweets.addAll(chain)
+                        if (!isGridModule && chain.size > 1) {
+                            chain.forEachIndexed { idx, t ->
+                                tweets.add(
+                                    t.copy(
+                                        isThreadChild = idx > 0,
+                                        hasThreadBelow = idx < chain.lastIndex
+                                    )
+                                )
+                            }
+                        } else {
+                            tweets.addAll(chain)
+                        }
                     } else {
                         tweets.add(chain[0].copy(connectedReply = chain[1]))
                     }
@@ -249,6 +297,29 @@ object XTweetParser {
         }
     }
 
+    private fun isDiscoverOrRelatedEntry(entryId: String, content: JSONObject): Boolean {
+        val lower = entryId.lowercase(Locale.ENGLISH)
+        if (lower.contains("discover") ||
+            lower.contains("related") ||
+            lower.contains("semantic_core") ||
+            lower.contains("tweetdetailrelated") ||
+            lower.contains("more-tweets") ||
+            lower.startsWith("who-to-follow")
+        ) {
+            return true
+        }
+        val itemContent = content.optJSONObject("itemContent") ?: content.optJSONObject("content")
+        val headerText = itemContent?.optString("text").orEmpty()
+            .ifBlank { itemContent?.optJSONObject("header")?.optString("text").orEmpty() }
+        if (headerText.contains("Discover more", ignoreCase = true) ||
+            headerText.contains("更多发现") ||
+            headerText.contains("发现更多")
+        ) {
+            return true
+        }
+        return false
+    }
+
     private fun isPromotedOrNoise(entryId: String, content: JSONObject): Boolean {
         if (entryId.contains("promoted", ignoreCase = true) || entryId.startsWith("who-to-follow")) {
             return true
@@ -289,7 +360,7 @@ object XTweetParser {
         if (id.isBlank()) return null
 
         val user = extractUser(result) ?: return null
-        val (authorName, authorHandle, avatarUrl, isVerified) = user
+        val (authorId, authorName, authorHandle, avatarUrl, isVerified, authorFollowing) = user
 
         val noteText = result.optJSONObject("note_tweet")
             ?.optJSONObject("note_tweet_results")
@@ -308,6 +379,7 @@ object XTweetParser {
         val quotedRaw = result.optJSONObject("quoted_tweet_results")?.optJSONObject("result")
             ?: result.optJSONObject("quoted_status_result")?.optJSONObject("result")
         val quoted = parseQuote(quotedRaw, maxVideoHeight)
+        val links = parseLinks(result, legacy, cleanText, quoted?.id)
 
         val createdAtMs = details?.optLong("created_at_ms", 0L)?.takeIf { it > 0L }
             ?: result.optLong("created_at_ms", 0L).takeIf { it > 0L }
@@ -355,11 +427,18 @@ object XTweetParser {
             ?.takeIf { it.isNotBlank() }
         val transSource = grokData?.optString("localized_source_language")?.takeIf { it.isNotBlank() }
 
+        val convId = details?.optString("conversation_id_str")?.takeIf { it.isNotBlank() }
+            ?: legacy?.optString("conversation_id_str")?.takeIf { it.isNotBlank() }
+            ?: result.optString("conversation_id_str").takeIf { it.isNotBlank() }
+            ?: ""
+
         return TweetItem(
             id = id,
+            authorId = authorId,
             authorName = authorName.ifBlank { authorHandle },
             authorHandle = authorHandle,
             authorAvatarUrl = avatarUrl,
+            authorFollowing = authorFollowing,
             isVerified = isVerified,
             createdAtRelative = relativeTime,
             createdAtMs = createdAtMs,
@@ -367,6 +446,7 @@ object XTweetParser {
             translatedText = nativeTranslation,
             translationSource = transSource,
             media = media,
+            links = links,
             quoted = quoted,
             liked = liked,
             bookmarked = bookmarked,
@@ -375,15 +455,18 @@ object XTweetParser {
             retweetCount = retweetCount,
             bookmarkCount = bookmarkCount,
             quoteCount = quoteCount,
-            viewCount = viewCount
+            viewCount = viewCount,
+            conversationId = convId
         )
     }
 
     private data class UserMeta(
+        val id: String,
         val name: String,
         val handle: String,
         val avatarUrl: String,
-        val verified: Boolean
+        val verified: Boolean,
+        val following: Boolean
     )
 
     private fun extractUser(result: JSONObject): UserMeta? {
@@ -394,6 +477,7 @@ object XTweetParser {
         val userLegacy = userResult.optJSONObject("legacy")
         val core = userResult.optJSONObject("core")
 
+        val userId = userResult.optString("rest_id").ifBlank { userLegacy?.optString("id_str", "").orEmpty() }
         val name = core?.optString("name")?.takeIf { it.isNotBlank() }
             ?: userLegacy?.optString("name", "").orEmpty()
         val handle = core?.optString("screen_name")?.takeIf { it.isNotBlank() }
@@ -404,7 +488,9 @@ object XTweetParser {
         val avatar = rawAvatar.replace("_normal.", "_bigger.")
         val verified = userResult.optBoolean("is_blue_verified", false) ||
             (userLegacy?.optBoolean("verified", false) == true)
-        return UserMeta(name, handle, avatar, verified)
+        val following = userResult.optJSONObject("relationship_perspectives")?.optBoolean("following", false) == true ||
+            userLegacy?.optBoolean("following", false) == true
+        return UserMeta(userId, name, handle, avatar, verified, following)
     }
 
     private fun parseMedia(result: JSONObject, legacy: JSONObject?, maxVideoHeight: Int): List<MediaItem> {
@@ -481,9 +567,14 @@ object XTweetParser {
         }
 
         if (mp4s.isEmpty()) return hlsFallback
-        val withinCap = mp4s.filter { it.height <= maxVideoHeight }
-        val chosen = (if (withinCap.isNotEmpty()) withinCap else mp4s)
-            .maxByOrNull { it.bitrate }
+        // maxVideoHeight <= 0 means 原画 (Original / uncapped highest bitrate stream)
+        val pool = if (maxVideoHeight <= 0) {
+            mp4s
+        } else {
+            val withinCap = mp4s.filter { it.height <= maxVideoHeight }
+            if (withinCap.isNotEmpty()) withinCap else mp4s
+        }
+        val chosen = pool.maxByOrNull { it.bitrate }
         return chosen?.url ?: hlsFallback
     }
 
@@ -501,6 +592,48 @@ object XTweetParser {
             media = parsed.media
         )
     }
+
+    private fun parseLinks(
+        result: JSONObject,
+        legacy: JSONObject?,
+        cleanText: String,
+        quotedId: String?
+    ): List<TweetLink> {
+        val out = ArrayList<TweetLink>()
+        val seen = HashSet<String>()
+
+        fun addLink(rawUrl: String, display: String) {
+            val u = rawUrl.trim()
+            if (u.isBlank() || (!u.startsWith("http://") && !u.startsWith("https://"))) return
+            if (!quotedId.isNullOrBlank() && u.contains("/status/$quotedId")) return
+            if (seen.add(u)) {
+                val label = display.trim().ifBlank {
+                    u.removePrefix("https://").removePrefix("http://").removeSuffix("/")
+                }
+                out.add(TweetLink(url = u, displayUrl = label))
+            }
+        }
+
+        val urls = legacy?.optJSONObject("entities")?.optJSONArray("urls")
+            ?: result.optJSONObject("details")?.optJSONArray("url_entities")
+        if (urls != null) {
+            for (i in 0 until urls.length()) {
+                val obj = urls.optJSONObject(i) ?: continue
+                val expanded = obj.optString("expanded_url").ifBlank { obj.optString("url") }
+                val display = obj.optString("display_url").ifBlank { expanded }
+                addLink(expanded, display)
+            }
+        }
+
+        // Fallback: extract any bare https?:// links remaining in cleanText
+        BARE_URL_REGEX.findAll(cleanText).forEach { m ->
+            val raw = m.value.trimEnd('.', ',', ')', ']', '>', '。', '，', '！', '？')
+            addLink(raw, raw.removePrefix("https://").removePrefix("http://"))
+        }
+        return out
+    }
+
+    private val BARE_URL_REGEX = Regex("""https?://[^\s<>"]+""")
 
     private fun cleanTweetText(
         raw: String,

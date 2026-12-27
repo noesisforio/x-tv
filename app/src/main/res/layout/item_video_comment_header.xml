@@ -102,6 +102,17 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <!-- Focusable links extracted from the video post (open in browser / copy) -->
+    <LinearLayout
+        android:id="@+id/layoutVidHeadLinks"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="6dp"
+        android:layout_marginBottom="8dp"
+        android:orientation="vertical"
+        android:visibility="gone" />
+
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"

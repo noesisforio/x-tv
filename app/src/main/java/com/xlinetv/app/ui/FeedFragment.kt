@@ -2,6 +2,8 @@ package com.xlinetv.app.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -9,6 +11,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.xlinetv.app.R
@@ -32,6 +36,7 @@ class FeedFragment : Fragment() {
     private var feedJob: Job? = null
     private var consecutiveEmptyAppends = 0
     private var lastFocusedFeedPos = 0
+    private var showingHistoryTab = false
 
     private val syncLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -65,26 +70,39 @@ class FeedFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        b.tvHeaderTitle.text = when (tab) {
-            FeedTab.FOR_YOU -> getString(R.string.tab_for_you)
-            FeedTab.FOLLOWING -> getString(R.string.tab_following)
-            FeedTab.BOOKMARKS -> getString(R.string.tab_bookmarks)
-            else -> getString(R.string.tab_for_you)
+        if (tab == FeedTab.BOOKMARKS) {
+            b.tvHeaderTitle.visibility = View.GONE
+            b.layoutBookmarkTabs.visibility = View.VISIBLE
+            setupBookmarkTabs()
+        } else {
+            b.tvHeaderTitle.visibility = View.VISIBLE
+            b.layoutBookmarkTabs.visibility = View.GONE
+            b.tvHeaderTitle.text = when (tab) {
+                FeedTab.FOR_YOU -> getString(R.string.tab_for_you)
+                FeedTab.FOLLOWING -> getString(R.string.tab_following)
+                else -> getString(R.string.tab_for_you)
+            }
         }
 
         b.btnRefresh.setOnClickListener { refreshAndScrollToTop() }
         b.btnRefresh.setOnFocusChangeListener { _, hasFocus ->
-            if (!hasFocus && _b != null) {
+            if (!hasFocus && _b != null && !isAnyHeaderControlFocused()) {
                 b.headerBar.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
             }
         }
         b.btnRefresh.setOnKeyListener { _, keyCode, event ->
             if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    val targetHolder = b.rvFeed.findViewHolderForAdapterPosition(lastFocusedFeedPos)
-                        ?: b.rvFeed.findViewHolderForAdapterPosition(0)
-                    targetHolder?.itemView?.findViewById<View>(R.id.layoutTweetRoot)?.requestFocus()
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (tab == FeedTab.BOOKMARKS) {
+                        b.tabBookmarksHistory.requestFocus()
+                    } else {
+                        focusFeedContent()
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    focusFeedContent()
                     true
                 }
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_RIGHT -> true
@@ -92,7 +110,9 @@ class FeedFragment : Fragment() {
             }
         }
 
-        b.rvFeed.onReachTopUp = { focusRefreshButton() }
+        b.rvFeed.onReachTopUp = {
+            if (tab == FeedTab.BOOKMARKS) focusActiveBookmarkTab() else focusRefreshButton()
+        }
 
         adapter = TweetAdapter(
             isWaterfallMode = true,
@@ -104,7 +124,7 @@ class FeedFragment : Fragment() {
             onFocusHeaderRefresh = { focusRefreshButton() },
             onRequestTranslate = { tweet -> requestAutoTranslate(tweet) },
             onRequestTranslateQuote = { tweet -> requestAutoTranslateQuote(tweet) },
-            onLongPressTranslate = { tweet -> handleLongPressTranslate(tweet) },
+            onLongPressTranslate = { tweet -> handleCardLongPress(tweet) },
             onLoadMore = { loadFeed(append = true) },
             onItemFocused = { pos ->
                 lastFocusedFeedPos = pos
@@ -130,6 +150,127 @@ class FeedFragment : Fragment() {
         loadFeed(append = false)
     }
 
+    private fun isAnyHeaderControlFocused(): Boolean {
+        if (_b == null) return false
+        return b.btnRefresh.hasFocus() || b.tabBookmarksSaved.hasFocus() || b.tabBookmarksHistory.hasFocus()
+    }
+
+    private fun focusFeedContent() {
+        val targetView = b.rvFeed.findViewHolderForAdapterPosition(lastFocusedFeedPos)?.itemView
+            ?: b.rvFeed.findViewHolderForAdapterPosition(0)?.itemView
+            ?: b.rvFeed.getChildAt(0)
+        (targetView?.findViewById<View>(R.id.layoutTweetRoot) ?: targetView)?.requestFocus()
+    }
+
+    private fun setupBookmarkTabs() {
+        updateBookmarkTabStyles()
+
+        val headerFocusRelease = View.OnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus && _b != null && !isAnyHeaderControlFocused()) {
+                b.headerBar.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            }
+        }
+        b.tabBookmarksSaved.onFocusChangeListener = headerFocusRelease
+        b.tabBookmarksHistory.onFocusChangeListener = headerFocusRelease
+
+        b.tabBookmarksSaved.setOnClickListener {
+            if (showingHistoryTab) {
+                showingHistoryTab = false
+                updateBookmarkTabStyles()
+                loadFeed(append = false)
+            }
+        }
+        b.tabBookmarksHistory.setOnClickListener {
+            if (!showingHistoryTab) {
+                showingHistoryTab = true
+                updateBookmarkTabStyles()
+                loadLocalHistory(focusFirst = false)
+            }
+        }
+
+        b.tabBookmarksSaved.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> { (activity as? MainActivity)?.focusActiveRailItem(); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { b.tabBookmarksHistory.requestFocus(); true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { focusFeedContent(); true }
+                KeyEvent.KEYCODE_DPAD_UP -> true
+                else -> false
+            }
+        }
+        b.tabBookmarksHistory.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> { b.tabBookmarksSaved.requestFocus(); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { b.btnRefresh.requestFocus(); true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { focusFeedContent(); true }
+                KeyEvent.KEYCODE_DPAD_UP -> true
+                else -> false
+            }
+        }
+    }
+
+    private fun updateBookmarkTabStyles() {
+        val ctx = context ?: return
+        val active = ContextCompat.getColor(ctx, R.color.ink_pure)
+        val muted = ContextCompat.getColor(ctx, R.color.ink2)
+
+        b.tvTabBookmarksSaved.setTextColor(if (!showingHistoryTab) active else muted)
+        b.tvTabBookmarksSaved.setTypeface(null, if (!showingHistoryTab) Typeface.BOLD else Typeface.NORMAL)
+        ImageViewCompat.setImageTintList(
+            b.ivTabBookmarksSaved,
+            ColorStateList.valueOf(if (!showingHistoryTab) active else muted)
+        )
+        b.indBookmarksSaved.visibility = if (!showingHistoryTab) View.VISIBLE else View.INVISIBLE
+
+        b.tvTabBookmarksHistory.setTextColor(if (showingHistoryTab) active else muted)
+        b.tvTabBookmarksHistory.setTypeface(null, if (showingHistoryTab) Typeface.BOLD else Typeface.NORMAL)
+        ImageViewCompat.setImageTintList(
+            b.ivTabBookmarksHistory,
+            ColorStateList.valueOf(if (showingHistoryTab) active else muted)
+        )
+        b.indBookmarksHistory.visibility = if (showingHistoryTab) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun focusActiveBookmarkTab(): View {
+        b.headerBar.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        val target = if (showingHistoryTab) b.tabBookmarksHistory else b.tabBookmarksSaved
+        target.requestFocus()
+        return target
+    }
+
+    private fun loadLocalHistory(focusFirst: Boolean) {
+        feedJob?.cancel()
+        isLoading = false
+        bottomCursor = null
+        b.progressCenter.visibility = View.GONE
+        val list = XLineApp.instance.history.getAll()
+        adapter.submitList(list)
+        adapter.setLoadMoreState(hasMore = false, loading = false, showFooter = false)
+        if (list.isEmpty()) {
+            b.layoutState.visibility = View.VISIBLE
+            b.tvStateTitle.text = "暂无浏览历史"
+            b.btnStateAction.visibility = View.GONE
+        } else {
+            b.layoutState.visibility = View.GONE
+            b.btnStateAction.visibility = View.VISIBLE
+            if (focusFirst) {
+                b.rvFeed.scrollToPosition(0)
+                b.rvFeed.post {
+                    b.rvFeed.findViewHolderForAdapterPosition(0)?.itemView
+                        ?.findViewById<View>(R.id.layoutTweetRoot)?.requestFocus()
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (_b != null && tab == FeedTab.BOOKMARKS && showingHistoryTab) {
+            loadLocalHistory(focusFirst = false)
+        }
+    }
+
     private fun focusRefreshButton(): View {
         b.headerBar.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         b.btnRefresh.requestFocus()
@@ -140,11 +281,23 @@ class FeedFragment : Fragment() {
         if (_b == null) return
         b.rvFeed.stopScroll()
         b.rvFeed.scrollToPosition(0)
+        if (tab == FeedTab.BOOKMARKS) {
+            focusActiveBookmarkTab()
+            if (showingHistoryTab) {
+                loadLocalHistory(focusFirst = false)
+                Toast.makeText(requireContext(), "已刷新本地历史", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(requireContext(), "正在刷新...", Toast.LENGTH_SHORT).show()
+                loadFeed(append = false, focusFirst = false)
+            }
+            return
+        }
+        focusRefreshButton()
         Toast.makeText(requireContext(), "正在刷新...", Toast.LENGTH_SHORT).show()
-        loadFeed(append = false)
+        loadFeed(append = false, focusFirst = false)
     }
 
-    private fun loadFeed(append: Boolean) {
+    private fun loadFeed(append: Boolean, focusFirst: Boolean = true) {
         val app = XLineApp.instance
         if (!app.prefs.isLoggedIn) {
             showState(getString(R.string.status_need_login), getString(R.string.action_login_qr))
@@ -157,7 +310,7 @@ class FeedFragment : Fragment() {
             consecutiveEmptyAppends = 0
             b.layoutState.visibility = View.GONE
             b.progressCenter.visibility = View.VISIBLE
-            adapter.setLoadMoreState(hasMore = false, loading = false)
+            adapter.setLoadMoreState(hasMore = false, loading = false, showFooter = false)
         } else {
             adapter.setLoadMoreState(hasMore = true, loading = true)
         }
@@ -181,19 +334,23 @@ class FeedFragment : Fragment() {
                         loadFeed(append = true)
                     } else {
                         consecutiveEmptyAppends = 0
-                        adapter.setLoadMoreState(hasMore = hasMore, loading = false)
+                        val stillHasMore = hasMore && added > 0
+                        if (!stillHasMore) bottomCursor = null
+                        adapter.setLoadMoreState(hasMore = stillHasMore, loading = false)
                     }
                 } else {
                     adapter.submitList(page.items)
-                    adapter.setLoadMoreState(hasMore = hasMore && page.items.isNotEmpty(), loading = false)
+                    adapter.setLoadMoreState(hasMore = hasMore, loading = false, showFooter = page.items.isNotEmpty())
                     if (page.items.isEmpty()) {
                         showState(getString(R.string.status_empty), getString(R.string.action_refresh))
                     } else {
                         b.layoutState.visibility = View.GONE
                         b.rvFeed.scrollToPosition(0)
-                        b.rvFeed.post {
-                            b.rvFeed.findViewHolderForAdapterPosition(0)?.itemView
-                                ?.findViewById<View>(R.id.layoutTweetRoot)?.requestFocus()
+                        if (focusFirst && !isAnyHeaderControlFocused()) {
+                            b.rvFeed.post {
+                                b.rvFeed.findViewHolderForAdapterPosition(0)?.itemView
+                                    ?.findViewById<View>(R.id.layoutTweetRoot)?.requestFocus()
+                            }
                         }
                     }
                 }
@@ -262,6 +419,81 @@ class FeedFragment : Fragment() {
             val zh = app.translator.translateToZh("q_${quote.id}", quote.text)
             if (_b != null && !zh.isNullOrBlank()) {
                 adapter.updateQuoteTranslationById(tweet.id, zh)
+            }
+        }
+    }
+
+    private fun handleCardLongPress(tweet: TweetItem) {
+        val handleLabel = if (tweet.authorHandle.isNotBlank()) "@${tweet.authorHandle}" else tweet.authorName
+        when (tab) {
+            FeedTab.FOR_YOU -> {
+                TweetMenuDialog.show(
+                    context = requireContext(),
+                    primaryIconRes = R.drawable.ic_menu_not_interested,
+                    primaryLabel = "对此贴子不感兴趣",
+                    headerLabel = handleLabel,
+                    primaryDesc = "从当前信息流移除并减少类似推荐",
+                    onPrimaryClick = {
+                        adapter.removeItemById(tweet.id)
+                        Toast.makeText(requireContext(), "已标记不感兴趣", Toast.LENGTH_SHORT).show()
+                    },
+                    onTranslateClick = { handleLongPressTranslate(tweet) }
+                )
+            }
+            FeedTab.FOLLOWING -> {
+                TweetMenuDialog.show(
+                    context = requireContext(),
+                    primaryIconRes = R.drawable.ic_menu_unfollow,
+                    primaryLabel = "取消关注 $handleLabel",
+                    headerLabel = handleLabel,
+                    primaryDesc = "不再在关注信息流中看到该账号的帖子",
+                    onPrimaryClick = { unfollowAuthor(tweet) },
+                    onTranslateClick = { handleLongPressTranslate(tweet) }
+                )
+            }
+            FeedTab.BOOKMARKS -> {
+                if (showingHistoryTab) {
+                    TweetMenuDialog.show(
+                        context = requireContext(),
+                        primaryIconRes = R.drawable.ic_menu_not_interested,
+                        primaryLabel = "从历史记录移除",
+                        headerLabel = handleLabel,
+                        primaryDesc = "删除这条本地浏览记录",
+                        onPrimaryClick = {
+                            XLineApp.instance.history.remove(tweet.id)
+                            adapter.removeItemById(tweet.id)
+                            if (adapter.currentItems().isEmpty()) loadLocalHistory(focusFirst = false)
+                            Toast.makeText(requireContext(), "已移除该条历史记录", Toast.LENGTH_SHORT).show()
+                        },
+                        onTranslateClick = { handleLongPressTranslate(tweet) }
+                    )
+                } else {
+                    handleLongPressTranslate(tweet)
+                }
+            }
+            else -> handleLongPressTranslate(tweet)
+        }
+    }
+
+    private fun unfollowAuthor(tweet: TweetItem) {
+        if (tweet.authorHandle.isBlank() && tweet.authorId.isBlank()) return
+        val handleLabel = if (tweet.authorHandle.isNotBlank()) "@${tweet.authorHandle}" else tweet.authorName
+        viewLifecycleOwner.lifecycleScope.launch {
+            val res = XLineApp.instance.api.setFollowing(
+                screenName = tweet.authorHandle,
+                userId = tweet.authorId,
+                follow = false
+            )
+            if (_b == null) return@launch
+            if (res.isSuccess) {
+                adapter.removeItemById(tweet.id)
+                Toast.makeText(requireContext(), "已取消关注 $handleLabel", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(
+                    requireContext(),
+                    res.exceptionOrNull()?.message ?: "取消关注失败",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }

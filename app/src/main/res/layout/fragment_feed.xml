@@ -27,6 +27,98 @@
             android:textSize="19sp"
             android:textStyle="bold" />
 
+        <!-- Bookmarks-only 2-tab header: 书签 | 历史 (no counts) -->
+        <LinearLayout
+            android:id="@+id/layoutBookmarkTabs"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:id="@+id/tabBookmarksSaved"
+                android:layout_width="118dp"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_tweet_card"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/ivTabBookmarksSaved"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_bookmark_outline" />
+
+                    <TextView
+                        android:id="@+id/tvTabBookmarksSaved"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="书签"
+                        android:textColor="@color/ink_pure"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/indBookmarksSaved"
+                    android:layout_width="44dp"
+                    android:layout_height="3dp"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:background="@drawable/bg_x_tab_indicator" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/tabBookmarksHistory"
+                android:layout_width="118dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_tweet_card"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/ivTabBookmarksHistory"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_history" />
+
+                    <TextView
+                        android:id="@+id/tvTabBookmarksHistory"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="历史"
+                        android:textColor="@color/ink2"
+                        android:textSize="16sp" />
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/indBookmarksHistory"
+                    android:layout_width="44dp"
+                    android:layout_height="3dp"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:background="@drawable/bg_x_tab_indicator"
+                    android:visibility="invisible" />
+            </FrameLayout>
+        </LinearLayout>
+
         <ImageButton
             android:id="@+id/btnRefresh"
             android:layout_width="36dp"

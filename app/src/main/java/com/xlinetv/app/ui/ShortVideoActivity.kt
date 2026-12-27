@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +18,9 @@ import androidx.media3.common.MediaItem as ExoMediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
+import kotlin.math.pow
+import kotlin.math.roundToLong
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.CircleCrop
 import com.xlinetv.app.R
@@ -47,6 +51,7 @@ class ShortVideoActivity : AppCompatActivity() {
     private var currentIndex = 0
     private var nextCursor: String? = null
     private var fetchingMore = false
+    private var pendingAdvanceDown = false
     private var isMuted = false
     private var userPaused = false
     private var commentsOpen = false
@@ -56,19 +61,75 @@ class ShortVideoActivity : AppCompatActivity() {
     private val slideInterpolator = DecelerateInterpolator(1.6f)
     private val splitInterpolator = DecelerateInterpolator(1.6f)
     private val handler = Handler(Looper.getMainLooper())
+
+    // 60fps precision scrubbing state (tap = exact ±1s, hold = fast smooth progressive scrub)
+    private var isScrubbing = false
+    private var seekSessionActive = false
+    private var scrubDir = 0 // -1 left, +1 right, 0 idle
+    private var scrubPosMs = 0L
+    private var scrubHoldSeconds = 0f
+    private var scrubLoopRunning = false
+    private var scrubLastFrameNanos = 0L
+
     private val hideOverlayTask = Runnable {
-        if (!isActionFocused() && !commentsOpen && !userPaused && player.isPlaying) {
+        if (!isActionFocused() && !commentsOpen && !userPaused && !isScrubbing && !seekSessionActive && player.isPlaying) {
             b.videoOverlay.animate().alpha(0f).setDuration(220).start()
+        }
+    }
+    private val commitScrubTask = Runnable {
+        commitScrubSeek()
+    }
+    private val hideSeekTimeTask = Runnable {
+        if (!isScrubbing) {
+            seekSessionActive = false
+            b.tvSeekTime.animate().alpha(0f).setDuration(180).withEndAction {
+                if (!isScrubbing && !seekSessionActive) b.tvSeekTime.visibility = View.GONE
+            }.start()
+        }
+    }
+    private val scrubFrameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!scrubLoopRunning || isFinishing || scrubDir == 0) {
+                scrubLoopRunning = false
+                return
+            }
+            val dur = player.duration
+            if (dur <= 0L) {
+                scrubLoopRunning = false
+                return
+            }
+            val dt = if (scrubLastFrameNanos == 0L) {
+                0.016f
+            } else {
+                ((frameTimeNanos - scrubLastFrameNanos) / 1_000_000_000f).coerceIn(0.004f, 0.05f)
+            }
+            scrubLastFrameNanos = frameTimeNanos
+            scrubHoldSeconds += dt
+
+            // Wait 100ms after initial tap before continuous hold-scrubbing kicks in
+            if (scrubHoldSeconds > 0.10f) {
+                val holdElapsed = (scrubHoldSeconds - 0.10f).coerceAtMost(1.4f)
+                val t = (holdElapsed / 1.4f).coerceIn(0f, 1f)
+                // Fast, responsive progressive scrub: starts at 5s/s and ramps up to 18s/s..60s/s
+                val maxRateMsPerSec = ((dur / 5f).coerceIn(18_000f, 60_000f))
+                val baseRateMsPerSec = 5_000f
+                val rate = baseRateMsPerSec + (maxRateMsPerSec - baseRateMsPerSec) * t.toDouble().pow(1.35).toFloat()
+                scrubPosMs = (scrubPosMs + scrubDir * (rate * dt).roundToLong()).coerceIn(0L, dur)
+                renderScrubUi(scrubPosMs, dur)
+            }
+            Choreographer.getInstance().postFrameCallback(this)
         }
     }
     private val progressTicker = object : Runnable {
         override fun run() {
-            val dur = player.duration
-            if (dur > 0) {
-                val pos = player.currentPosition.coerceAtLeast(0L)
-                b.progressPlayback.progress = ((pos * 1000L) / dur).toInt().coerceIn(0, 1000)
+            if (!isScrubbing) {
+                val dur = player.duration
+                if (dur > 0) {
+                    val pos = player.currentPosition.coerceAtLeast(0L)
+                    b.progressPlayback.progress = ((pos * 10000L) / dur).toInt().coerceIn(0, 10000)
+                }
             }
-            handler.postDelayed(this, 350L)
+            handler.postDelayed(this, 100L)
         }
     }
 
@@ -122,6 +183,7 @@ class ShortVideoActivity : AppCompatActivity() {
         nextCursor = intent.getStringExtra(EXTRA_CURSOR)
 
         player = SharedPlayerHolder.acquire(this, XLineApp.instance.httpClient)
+        player.setSeekParameters(SeekParameters.EXACT)
         b.playerView.player = player
         player.addListener(playerListener)
 
@@ -363,6 +425,7 @@ class ShortVideoActivity : AppCompatActivity() {
 
     private fun playIndex(index: Int, slideDir: Int) {
         if (index !in queue.indices) return
+        pendingAdvanceDown = false
         if (commentsOpen) closeCommentsSplit(immediate = true)
         val prevThumb = lastThumbUrl
         currentIndex = index
@@ -371,6 +434,7 @@ class ShortVideoActivity : AppCompatActivity() {
         b.videoRoot.requestFocus()
         val tweet = queue[index]
         val video = tweet.primaryVideo ?: return
+        XLineApp.instance.history.record(tweet)
         lastThumbUrl = video.thumbnailUrl
 
         if (slideDir != 0) {
@@ -418,7 +482,9 @@ class ShortVideoActivity : AppCompatActivity() {
         bindMetadata(tweet)
         wakeOverlay(autoHide = false)
 
+        stopScrubbing(commit = false)
         b.progressPlayback.progress = 0
+        b.tvSeekTime.visibility = View.GONE
         b.progressVideo.visibility = View.VISIBLE
         b.ivPaused.visibility = View.GONE
 
@@ -429,20 +495,26 @@ class ShortVideoActivity : AppCompatActivity() {
         player.playWhenReady = true
 
         if (!fetchingMore && currentIndex >= queue.lastIndex - 2) {
-            prefetchMoreVideos(pinnedId = tweet.id)
+            prefetchMoreVideos(
+                pinnedId = tweet.id,
+                quickFirstBatch = currentIndex >= queue.lastIndex
+            )
         }
     }
 
-    private fun prefetchMoreVideos(pinnedId: String?) {
+    private fun prefetchMoreVideos(pinnedId: String?, quickFirstBatch: Boolean = false) {
+        if (fetchingMore) return
         fetchingMore = true
         val seenIds = queue.map { it.id }
         lifecycleScope.launch {
             val res = XLineApp.instance.api.fetchVideoTimeline(
                 startCursor = nextCursor,
                 pinnedTweetId = pinnedId,
-                seenTweetIds = seenIds
+                seenTweetIds = seenIds,
+                targetCount = if (quickFirstBatch) 5 else 15
             )
             fetchingMore = false
+            if (isFinishing) return@launch
             res.onSuccess { page ->
                 if (!page.bottomCursor.isNullOrBlank()) {
                     nextCursor = page.bottomCursor
@@ -451,6 +523,21 @@ class ShortVideoActivity : AppCompatActivity() {
                 val fresh = page.items.filter { it.primaryVideo != null && existing.add(it.id) }
                 if (fresh.isNotEmpty()) {
                     queue.addAll(fresh)
+                    if (pendingAdvanceDown && !commentsOpen && currentIndex < queue.lastIndex) {
+                        pendingAdvanceDown = false
+                        playIndex(currentIndex + 1, slideDir = 1)
+                    } else if (queue.size < 6) {
+                        // Top up in background after quick first batch so scrolling stays endless
+                        prefetchMoreVideos(pinnedId = null, quickFirstBatch = false)
+                    }
+                } else if (pendingAdvanceDown) {
+                    pendingAdvanceDown = false
+                    Toast.makeText(this@ShortVideoActivity, "暂无更多视频", Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure {
+                if (pendingAdvanceDown) {
+                    pendingAdvanceDown = false
+                    Toast.makeText(this@ShortVideoActivity, "加载更多视频失败，请再试一次", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -576,18 +663,135 @@ class ShortVideoActivity : AppCompatActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            if (commentsOpen) {
-                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                    closeCommentsSplit(immediate = false)
-                    return true
-                }
-                return super.dispatchKeyEvent(event)
-            }
+    private fun startOrStepScrub(dir: Int) {
+        val dur = player.duration
+        if (dur <= 0L) return
+        handler.removeCallbacks(commitScrubTask)
+        handler.removeCallbacks(hideSeekTimeTask)
+        wakeOverlay(autoHide = false)
 
+        if (!isScrubbing) {
+            isScrubbing = true
+            scrubPosMs = player.currentPosition.coerceIn(0L, dur)
+        }
+        seekSessionActive = true
+        // Single tap immediately steps by exact 1 second (1000ms)
+        scrubPosMs = (scrubPosMs + dir * 1_000L).coerceIn(0L, dur)
+        renderScrubUi(scrubPosMs, dur)
+
+        scrubDir = dir
+        scrubHoldSeconds = 0f
+        if (!scrubLoopRunning) {
+            scrubLoopRunning = true
+            scrubLastFrameNanos = 0L
+            Choreographer.getInstance().postFrameCallback(scrubFrameCallback)
+        }
+    }
+
+    private fun releaseScrubKey(dir: Int) {
+        if (scrubDir == dir) {
+            scrubDir = 0
+            scrubHoldSeconds = 0f
+            if (scrubLoopRunning) {
+                scrubLoopRunning = false
+                Choreographer.getInstance().removeFrameCallback(scrubFrameCallback)
+            }
+            scrubLastFrameNanos = 0L
+            if (isScrubbing) {
+                handler.removeCallbacks(commitScrubTask)
+                // Short 130ms debounce lets rapid +1s/+1s/+1s taps coalesce into one crisp exact seek
+                handler.postDelayed(commitScrubTask, 130L)
+            }
+        }
+    }
+
+    private fun commitScrubSeek() {
+        if (!isScrubbing) return
+        val dur = player.duration
+        val target = if (dur > 0L) scrubPosMs.coerceIn(0L, dur) else scrubPosMs.coerceAtLeast(0L)
+        isScrubbing = false
+        player.seekTo(target)
+        if (dur > 0L) {
+            b.progressPlayback.progress = ((target * 10000L) / dur).toInt().coerceIn(0, 10000)
+        }
+        handler.removeCallbacks(hideSeekTimeTask)
+        handler.postDelayed(hideSeekTimeTask, 900L)
+        if (!userPaused && !commentsOpen && !isActionFocused()) {
+            scheduleHideOverlay()
+        }
+    }
+
+    private fun stopScrubbing(commit: Boolean) {
+        scrubDir = 0
+        scrubHoldSeconds = 0f
+        if (scrubLoopRunning) {
+            scrubLoopRunning = false
+            Choreographer.getInstance().removeFrameCallback(scrubFrameCallback)
+        }
+        scrubLastFrameNanos = 0L
+        handler.removeCallbacks(commitScrubTask)
+        handler.removeCallbacks(hideSeekTimeTask)
+        if (commit && isScrubbing) {
+            commitScrubSeek()
+            seekSessionActive = false
+        } else {
+            isScrubbing = false
+            seekSessionActive = false
+            b.tvSeekTime.visibility = View.GONE
+        }
+    }
+
+    private fun renderScrubUi(posMs: Long, durMs: Long) {
+        if (durMs > 0L) {
+            b.progressPlayback.progress = ((posMs * 10000L) / durMs).toInt().coerceIn(0, 10000)
+        }
+        b.tvSeekTime.animate().cancel()
+        b.tvSeekTime.alpha = 1f
+        b.tvSeekTime.visibility = View.VISIBLE
+        b.tvSeekTime.text = "${formatSeekClock(posMs)} / ${formatSeekClock(durMs)}"
+    }
+
+    private fun formatSeekClock(ms: Long): String {
+        val totalSec = (ms / 1000L).coerceAtLeast(0L)
+        val hours = totalSec / 3600L
+        val mins = (totalSec % 3600L) / 60L
+        val secs = totalSec % 60L
+        return if (hours > 0L) {
+            String.format("%d:%02d:%02d", hours, mins, secs)
+        } else {
+            String.format("%02d:%02d", mins, secs)
+        }
+    }
+
+    private fun openRightActionRail() {
+        stopScrubbing(commit = true)
+        lockRightRail(false)
+        wakeOverlay(autoHide = false)
+        b.btnVideoThread.requestFocus()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (commentsOpen) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK) {
+                closeCommentsSplit(immediate = false)
+                return true
+            }
+            return super.dispatchKeyEvent(event)
+        }
+
+        val onActions = isActionFocused()
+
+        // Handle KEY_UP for smooth 60fps left/right scrubbing
+        if (event.action == KeyEvent.ACTION_UP) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (!onActions || scrubDir == -1) { releaseScrubKey(-1); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (scrubDir == 1 || (!onActions && isScrubbing)) { releaseScrubKey(1); return true }
+            }
+            return super.dispatchKeyEvent(event)
+        }
+
+        if (event.action == KeyEvent.ACTION_DOWN) {
             wakeOverlay()
-            val onActions = isActionFocused()
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP -> {
                     if (!onActions) {
@@ -597,16 +801,36 @@ class ShortVideoActivity : AppCompatActivity() {
                 }
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
                     if (!onActions) {
-                        if (currentIndex < queue.lastIndex) playIndex(currentIndex + 1, slideDir = 1)
+                        if (currentIndex < queue.lastIndex) {
+                            playIndex(currentIndex + 1, slideDir = 1)
+                        } else {
+                            if (!pendingAdvanceDown) {
+                                pendingAdvanceDown = true
+                                Toast.makeText(this, "正在加载下一条视频...", Toast.LENGTH_SHORT).show()
+                            }
+                            if (!fetchingMore) {
+                                prefetchMoreVideos(
+                                    pinnedId = queue.getOrNull(currentIndex)?.id,
+                                    quickFirstBatch = true
+                                )
+                            }
+                        }
                         return true
                     }
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    if (!onActions) {
-                        lockRightRail(false)
-                        wakeOverlay(autoHide = false)
-                        b.btnVideoThread.requestFocus()
-                        return true
+                    return if (onActions) {
+                        // Stay focused on the right action rail while scrubbing forward!
+                        if (event.repeatCount == 0) startOrStepScrub(1)
+                        true
+                    } else if (isScrubbing || seekSessionActive) {
+                        // Mid-scrub fine-tuning: RIGHT keeps scrubbing forward without bouncing to rail
+                        if (event.repeatCount == 0) startOrStepScrub(1)
+                        true
+                    } else {
+                        // Normal playback: RIGHT enters right action rail
+                        openRightActionRail()
+                        true
                     }
                 }
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -616,9 +840,19 @@ class ShortVideoActivity : AppCompatActivity() {
                         scheduleHideOverlay()
                         true
                     } else {
-                        player.seekTo((player.currentPosition - 5_000L).coerceAtLeast(0L))
+                        if (event.repeatCount == 0) startOrStepScrub(-1)
                         true
                     }
+                }
+                KeyEvent.KEYCODE_MENU -> {
+                    if (onActions) {
+                        lockRightRail(true)
+                        b.videoRoot.requestFocus()
+                        scheduleHideOverlay()
+                    } else {
+                        openRightActionRail()
+                    }
+                    return true
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                     if (!onActions) {
@@ -677,6 +911,7 @@ class ShortVideoActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        stopScrubbing(commit = false)
         handler.removeCallbacks(progressTicker)
         handler.removeCallbacks(hideOverlayTask)
         player.playWhenReady = false

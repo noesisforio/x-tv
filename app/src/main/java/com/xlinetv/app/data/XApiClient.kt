@@ -111,22 +111,23 @@ class XApiClient(
         }
     }
 
-    /** Dedicated short video feed: reliably collects a full batch of ~20 fresh videos per page */
+    /** Dedicated short video feed: fast first batch when targetCount is small, full batch otherwise */
     suspend fun fetchVideoTimeline(
         startCursor: String?,
         pinnedTweetId: String? = null,
-        seenTweetIds: List<String> = emptyList()
+        seenTweetIds: List<String> = emptyList(),
+        targetCount: Int = 20
     ): Result<FeedPage> {
-        val targetCount = 20
         val collected = ArrayList<TweetItem>()
         val seen = HashSet<String>(seenTweetIds)
 
         var immersiveCursor: String? = startCursor
         var immersiveError: Throwable? = null
         var immersiveAttempts = 0
+        val maxImmersiveHops = if (targetCount <= 6) 2 else 4
 
-        // Keep paging immersiveTimelineQuery until we accumulate a solid 20 unique videos (up to 4 hops)
-        while (collected.size < targetCount && immersiveAttempts < 4) {
+        // Keep paging immersiveTimelineQuery until we accumulate targetCount unique videos
+        while (collected.size < targetCount && immersiveAttempts < maxImmersiveHops) {
             val immersiveVars = relayTimelineVars(count = 20, cursor = immersiveCursor).apply {
                 put("pageName", "immersive_video")
                 if (immersiveAttempts == 0 && !pinnedTweetId.isNullOrBlank()) {
@@ -253,15 +254,62 @@ class XApiClient(
         }
     }
 
-    suspend fun fetchTweetDetail(tweetId: String): Result<TweetDetailPage> {
+    suspend fun fetchTweetDetail(
+        tweetId: String,
+        rankingMode: String = "Relevance"
+    ): Result<TweetDetailPage> {
         val variables = relayTimelineVars(count = 20, cursor = null).apply {
             put("focalTweetId", tweetId)
             put("withFocalTweet", true)
-            put("rankingMode", "Relevance")
+            put("rankingMode", rankingMode)
             put("withRuxInjections", false)
         }
         return executeGraphQlGet("TweetDetail", variables).map { body ->
             XTweetParser.parseTweetDetail(body, tweetId, prefs.videoMaxHeight)
+        }
+    }
+
+    /** Fetch ONLY quote-tweets of this tweet (excludes plain retweets). */
+    suspend fun fetchTweetQuotes(tweetId: String, cursor: String? = null): Result<FeedPage> {
+        return searchTweets("quoted_tweet_id:$tweetId", SearchProduct.TOP, cursor)
+    }
+
+    suspend fun setFollowing(
+        screenName: String,
+        userId: String? = null,
+        follow: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!prefs.isLoggedIn) {
+            return@withContext Result.failure(IllegalStateException("AUTH_REQUIRED"))
+        }
+        val cleanHandle = screenName.trim().trimStart('@')
+        val cleanId = userId?.trim().orEmpty()
+        if (cleanHandle.isBlank() && cleanId.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("缺少用户信息"))
+        }
+        ensureBootstrapIfNeeded()
+        val endpoint = if (follow) "create.json" else "destroy.json"
+        val path = "/i/api/1.1/friendships/$endpoint"
+        val url = "https://x.com$path"
+        val formBody = okhttp3.FormBody.Builder().apply {
+            if (cleanId.isNotBlank()) add("user_id", cleanId)
+            if (cleanHandle.isNotBlank()) add("screen_name", cleanHandle)
+            add("include_profile_interstitial_type", "1")
+            add("skip_status", "1")
+        }.build()
+        val req = buildAuthedRequest("POST", path, url)
+            .post(formBody)
+            .build()
+        try {
+            httpClient.client().newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    Result.success(Unit)
+                } else {
+                    Result.failure(IllegalStateException("操作失败 (${resp.code})"))
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

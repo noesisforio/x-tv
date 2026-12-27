@@ -14,8 +14,104 @@ import org.json.JSONArray
 class TweetTranslator(private val httpClient: ProxyHttpClient) {
 
     private val cache = LruCache<String, String>(240)
+    private val langCache = LruCache<String, String>(240)
 
     fun cached(tweetId: String): String? = cache.get(tweetId)
+
+    /**
+     * Returns the toggle button label (the language switching TO, matching original "原文"/"译文" semantics):
+     * - Currently showing Chinese translation -> source language (e.g. "英语", "日语", "韩语"...)
+     * - Currently showing original text -> "中文"
+     */
+    fun currentLanguageLabel(
+        tweetId: String,
+        originalText: String,
+        sourceHint: String?,
+        showingOriginal: Boolean
+    ): String {
+        if (showingOriginal) return "中文"
+        return detectOriginalLanguageLabel(tweetId, originalText, sourceHint)
+    }
+
+    fun detectOriginalLanguageLabel(
+        tweetId: String,
+        originalText: String,
+        sourceHint: String? = null
+    ): String {
+        langCache.get(tweetId)?.let { mapLanguageName(it) }?.let { return it }
+        sourceHint?.takeIf { it.isNotBlank() }?.let { mapLanguageName(it) }?.let { return it }
+        return detectByScript(originalText)
+    }
+
+    private fun mapLanguageName(raw: String): String? {
+        val norm = raw.trim().lowercase()
+        if (norm.isBlank()) return null
+        // Already localized Chinese label from X Grok (e.g. "英语", "日语")
+        if (norm.any { it.code in 0x4E00..0x9FFF }) return raw.trim()
+        val base = norm.substringBefore('-').substringBefore('_')
+        return when (base) {
+            "en", "english" -> "英语"
+            "ja", "jp", "japanese" -> "日语"
+            "ko", "kr", "korean" -> "韩语"
+            "fr", "french" -> "法语"
+            "de", "german" -> "德语"
+            "es", "spanish" -> "西班牙语"
+            "pt", "portuguese" -> "葡萄牙语"
+            "ru", "russian" -> "俄语"
+            "it", "italian" -> "意大利语"
+            "ar", "arabic" -> "阿拉伯语"
+            "th", "thai" -> "泰语"
+            "vi", "vietnamese" -> "越南语"
+            "id", "indonesian" -> "印尼语"
+            "tr", "turkish" -> "土耳其语"
+            "uk", "ukrainian" -> "乌克兰语"
+            "pl", "polish" -> "波兰语"
+            "nl", "dutch" -> "荷兰语"
+            "hi", "hindi" -> "印地语"
+            "sv", "swedish" -> "瑞典语"
+            "zh", "chinese" -> "中文"
+            else -> null
+        }
+    }
+
+    private fun detectByScript(text: String): String {
+        val cleaned = text
+            .replace(URL_REGEX, "")
+            .replace(MENTION_REGEX, "")
+            .replace(HASHTAG_REGEX, "")
+        var kana = 0
+        var hangul = 0
+        var cyrillic = 0
+        var arabic = 0
+        var thai = 0
+        var devanagari = 0
+        var cjk = 0
+        var latin = 0
+        for (ch in cleaned) {
+            val code = ch.code
+            when {
+                code in 0x3040..0x30FF -> kana++
+                code in 0xAC00..0xD7AF -> hangul++
+                code in 0x0400..0x04FF -> cyrillic++
+                code in 0x0600..0x06FF -> arabic++
+                code in 0x0E00..0x0E7F -> thai++
+                code in 0x0900..0x097F -> devanagari++
+                code in 0x4E00..0x9FFF -> cjk++
+                code in 0x0041..0x007A || code in 0x00C0..0x024F -> latin++
+            }
+        }
+        return when {
+            kana >= 2 -> "日语"
+            hangul >= 2 -> "韩语"
+            cyrillic >= 3 -> "俄语"
+            arabic >= 3 -> "阿拉伯语"
+            thai >= 3 -> "泰语"
+            devanagari >= 3 -> "印地语"
+            latin >= 3 -> "英语"
+            cjk >= 2 -> "中文"
+            else -> "外文"
+        }
+    }
 
     fun needsTranslation(text: String): Boolean {
         if (text.length < 4) return false
@@ -76,6 +172,10 @@ class TweetTranslator(private val httpClient: ProxyHttpClient) {
                 for (i in 0 until segments.length()) {
                     val seg = segments.optJSONArray(i)?.optString(0).orEmpty()
                     sb.append(seg)
+                }
+                val detectedLang = root.optString(2).trim()
+                if (detectedLang.isNotBlank()) {
+                    langCache.put(tweetId, detectedLang)
                 }
                 val translated = sb.toString()
                     .replace(CRLF_REGEX, "\n")

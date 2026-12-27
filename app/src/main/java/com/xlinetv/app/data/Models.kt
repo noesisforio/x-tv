@@ -17,6 +17,18 @@ enum class SearchProduct(val apiValue: String) {
     MEDIA("Media")
 }
 
+enum class ReplySortMode(val apiValue: String, val label: String) {
+    RELEVANCE("Relevance", "相关"),
+    RECENCY("Recency", "最近"),
+    LIKES("Likes", "最多点赞");
+
+    fun next(): ReplySortMode = when (this) {
+        RELEVANCE -> RECENCY
+        RECENCY -> LIKES
+        LIKES -> RELEVANCE
+    }
+}
+
 enum class ProfileTab {
     POSTS,
     REPLIES,
@@ -34,7 +46,8 @@ data class UserProfile(
     val bio: String = "",
     val isVerified: Boolean = false,
     val followingCount: Int = 0,
-    val followersCount: Int = 0
+    val followersCount: Int = 0,
+    val isFollowing: Boolean = false
 ) : Serializable
 
 enum class ProxyMode(val label: String) {
@@ -84,11 +97,18 @@ data class QuoteTweet(
     val media: List<MediaItem> = emptyList()
 ) : Serializable
 
+data class TweetLink(
+    val url: String,
+    val displayUrl: String
+) : Serializable
+
 data class TweetItem(
     val id: String,
+    val authorId: String = "",
     val authorName: String,
     val authorHandle: String,
     val authorAvatarUrl: String,
+    val authorFollowing: Boolean = false,
     val isVerified: Boolean,
     val createdAtRelative: String,
     val createdAtMs: Long = 0L,
@@ -97,6 +117,7 @@ data class TweetItem(
     val translationSource: String? = null,
     val retweetedBy: String? = null,
     val media: List<MediaItem> = emptyList(),
+    val links: List<TweetLink> = emptyList(),
     val quoted: QuoteTweet? = null,
     val connectedReply: TweetItem? = null,
     val liked: Boolean = false,
@@ -106,7 +127,11 @@ data class TweetItem(
     val retweetCount: Int = 0,
     val bookmarkCount: Int = 0,
     val quoteCount: Int = 0,
-    val viewCount: Long = 0L
+    val viewCount: Long = 0L,
+    val isThreadChild: Boolean = false,
+    val hasThreadBelow: Boolean = false,
+    val isFocalAuthorReply: Boolean = false,
+    val conversationId: String = ""
 ) : Serializable {
     val primaryVideo: MediaItem?
         get() = media.firstOrNull { it.type == MediaType.VIDEO || it.type == MediaType.GIF }

@@ -289,13 +289,30 @@
                 android:src="@drawable/ic_video_volume_on_filled" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/tvSeekTime"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="20dp"
+            android:background="@drawable/bg_seek_pill"
+            android:fontFeatureSettings="tnum"
+            android:paddingStart="14dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp"
+            android:textColor="@color/ink_pure"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <ProgressBar
             android:id="@+id/progressPlayback"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="2dp"
+            android:layout_height="3dp"
             android:layout_gravity="bottom"
-            android:max="1000"
+            android:max="10000"
             android:progressBackgroundTint="@color/spine"
             android:progressTint="@color/x_blue" />
     </FrameLayout>

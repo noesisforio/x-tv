@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Crisp linear copy icon -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="17dp"
+    android:height="17dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M9,9 H19 C20.1,9 21,9.9 21,11 V19 C21,20.1 20.1,21 19,21 H9 C7.9,21 7,20.1 7,19 V11 C7,9.9 7.9,9 9,9 Z"
+        android:strokeColor="#8B949E"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M5,15 H4 C2.9,15 2,14.1 2,13 V5 C2,3.9 2.9,3 4,3 H12 C13.1,3 14,3.9 14,5 V6"
+        android:strokeColor="#8B949E"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+</vector>

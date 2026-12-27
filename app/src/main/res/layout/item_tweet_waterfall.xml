@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ultra-flat dedicated 2-column waterfall card (~55% fewer views than item_tweet.xml -> locked 60fps on Android TV) -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Ultra-flat dedicated 2-column waterfall card bounded strictly within viewport height -->
+<com.xlinetv.app.ui.TvBoundedCardLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/layoutTweetRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -307,4 +307,4 @@
             android:contentDescription="@null"
             android:src="@drawable/ic_bookmark_outline" />
     </LinearLayout>
-</LinearLayout>
+</com.xlinetv.app.ui.TvBoundedCardLayout>

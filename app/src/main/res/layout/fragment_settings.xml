@@ -249,7 +249,7 @@
                 android:id="@+id/rowVideoCap"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="20dp"
+                android:layout_marginBottom="8dp"
                 android:background="@drawable/bg_waterfall_card"
                 android:focusable="true"
                 android:gravity="center_vertical"
@@ -284,7 +284,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="按确认键在 720p 与 1080p 间切换，老电视推荐 720p"
+                        android:text="按确认键在 720p、1080p 与原画间切换，老电视推荐 720p"
                         android:textColor="@color/ink2"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -295,6 +295,61 @@
                     android:layout_height="wrap_content"
                     android:fontFeatureSettings="tnum"
                     android:text="720p"
+                    android:textColor="@color/x_blue"
+                    android:textSize="14.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Row: 链接打开方式 -->
+            <LinearLayout
+                android:id="@+id/rowBuiltInBrowser"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="20dp"
+                android:background="@drawable/bg_waterfall_card"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="18dp"
+                android:paddingTop="14dp"
+                android:paddingEnd="18dp"
+                android:paddingBottom="14dp">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_setting_browser" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="链接打开方式"
+                        android:textColor="@color/ink_pure"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="按确认键切换使用内置浏览器或系统外部浏览器打开帖子链接"
+                        android:textColor="@color/ink2"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvBrowserValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="内置浏览器"
                     android:textColor="@color/x_blue"
                     android:textSize="14.5sp"
                     android:textStyle="bold" />

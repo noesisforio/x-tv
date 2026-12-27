@@ -50,6 +50,10 @@ class PrefsStore(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_TRANSLATE, true)
         set(value) = sp.edit().putBoolean(KEY_AUTO_TRANSLATE, value).apply()
 
+    var useBuiltInBrowser: Boolean
+        get() = sp.getBoolean(KEY_USE_BUILTIN_BROWSER, true)
+        set(value) = sp.edit().putBoolean(KEY_USE_BUILTIN_BROWSER, value).apply()
+
     fun getRecentSearches(): List<String> {
         val raw = sp.getString(KEY_RECENT_SEARCHES, null) ?: return emptyList()
         return try {
@@ -159,6 +163,7 @@ class PrefsStore(context: Context) {
         private const val KEY_VIDEO_MAX_HEIGHT = "video_max_height"
         private const val KEY_VIDEO_AUTOPLAY_NEXT = "video_autoplay_next"
         private const val KEY_AUTO_TRANSLATE = "auto_translate"
+        private const val KEY_USE_BUILTIN_BROWSER = "use_builtin_browser"
         private const val KEY_RECENT_SEARCHES = "recent_searches_v1"
         private const val KEY_QUERY_IDS = "query_ids_v3"
         private const val KEY_SCHEMA_UPDATED_AT = "schema_updated_at_v3"

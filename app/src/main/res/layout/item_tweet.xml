@@ -46,6 +46,14 @@
                 android:gravity="center_horizontal"
                 android:orientation="vertical">
 
+                <View
+                    android:id="@+id/viewSpineTop"
+                    android:layout_width="@dimen/spine_width"
+                    android:layout_height="12dp"
+                    android:layout_marginBottom="3dp"
+                    android:background="@color/spine"
+                    android:visibility="gone" />
+
                 <ImageView
                     android:id="@+id/ivAvatar"
                     android:layout_width="@dimen/avatar_size"
@@ -58,15 +66,15 @@
                     android:id="@+id/viewSpine"
                     android:layout_width="@dimen/spine_width"
                     android:layout_height="0dp"
-                    android:layout_marginTop="6dp"
-                    android:layout_marginBottom="6dp"
+                    android:layout_marginTop="3dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_spine_line"
+                    android:background="@color/spine"
                     android:visibility="gone" />
             </LinearLayout>
 
             <!-- Right post body column -->
             <LinearLayout
+                android:id="@+id/layoutBodyColumn"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="14dp"
@@ -98,6 +106,22 @@
                         android:layout_marginStart="4dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_verified_badge"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tvAuthorBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/bg_action_pill"
+                        android:paddingStart="6dp"
+                        android:paddingTop="1dp"
+                        android:paddingEnd="6dp"
+                        android:paddingBottom="1dp"
+                        android:text="作者"
+                        android:textColor="@color/x_blue"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
                         android:visibility="gone" />
 
                     <TextView

@@ -52,6 +52,7 @@ class TweetAdapter(
     private val onLongPressTranslate: (TweetItem) -> Unit = {},
     private val onLoadMore: () -> Unit = {},
     private val onProfileOpenSettings: () -> Unit = {},
+    private val onProfileToggleFollow: () -> Unit = {},
     private val onProfileFocusBack: () -> Unit = {},
     private val onProfileSelectTab: (ProfileTab) -> Unit = {},
     private val onItemFocused: (Int) -> Unit = {}
@@ -74,6 +75,7 @@ class TweetAdapter(
     private var videoHeaderShowOriginal: Boolean = false
 
     private var showLoadMoreFooter: Boolean = false
+    private var hasMoreItems: Boolean = true
     private var isLoadingMore: Boolean = false
     private var isRecyclerScrolling: Boolean = false
     private var isFastScrolling: Boolean = false
@@ -205,17 +207,20 @@ class TweetAdapter(
         if (hasVideoPostHeader) notifyItemChanged(0, PAYLOAD_VIDEO_HEADER)
     }
 
-    fun setLoadMoreState(hasMore: Boolean, loading: Boolean) {
+    fun setLoadMoreState(hasMore: Boolean, loading: Boolean, showFooter: Boolean = true) {
         val oldFooter = showLoadMoreFooter
+        val oldHasMore = hasMoreItems
         val oldLoading = isLoadingMore
-        val newFooter = hasMore && items.isNotEmpty()
+        val newFooter = showFooter && items.isNotEmpty()
         showLoadMoreFooter = newFooter
+        hasMoreItems = hasMore
         isLoadingMore = loading
         val footerPos = headerOffset + items.size
         when {
             !oldFooter && newFooter -> notifyItemInserted(footerPos)
             oldFooter && !newFooter -> notifyItemRemoved(footerPos)
-            oldFooter && newFooter && oldLoading != loading -> notifyItemChanged(footerPos, PAYLOAD_LOAD_MORE)
+            oldFooter && newFooter && (oldLoading != loading || oldHasMore != hasMore) ->
+                notifyItemChanged(footerPos, PAYLOAD_LOAD_MORE)
         }
     }
 
@@ -265,6 +270,14 @@ class TweetAdapter(
             items[idx] = transform(items[idx])
             notifyItemChanged(idx + headerOffset, PAYLOAD_ACTIONS)
         }
+    }
+
+    fun removeItemById(tweetId: String): Boolean {
+        val idx = items.indexOfFirst { it.id == tweetId }
+        if (idx < 0) return false
+        items.removeAt(idx)
+        notifyItemRemoved(idx + headerOffset)
+        return true
     }
 
     fun updateTranslationById(tweetId: String, translatedText: String, forceShowTranslated: Boolean = false) {
@@ -375,7 +388,7 @@ class TweetAdapter(
             return
         }
         if (holder is LoadMoreVH && payloads.contains(PAYLOAD_LOAD_MORE)) {
-            holder.bind(isLoadingMore)
+            holder.bind(hasMoreItems, isLoadingMore)
             return
         }
         if (holder is WaterfallTweetVH) {
@@ -401,7 +414,7 @@ class TweetAdapter(
         when (holder) {
             is ProfileHeaderVH -> holder.bind(headerProfile, headerTab, headerMediaTab)
             is VideoHeaderVH -> videoHeaderTweet?.let { holder.bind(it) }
-            is LoadMoreVH -> holder.bind(isLoadingMore)
+            is LoadMoreVH -> holder.bind(hasMoreItems, isLoadingMore)
             is WaterfallTweetVH -> {
                 val tweetIdx = position - headerOffset
                 if (tweetIdx !in items.indices) return
@@ -418,12 +431,22 @@ class TweetAdapter(
     }
 
     inner class LoadMoreVH(private val b: ItemLoadMoreBinding) : RecyclerView.ViewHolder(b.root) {
-        fun bind(loading: Boolean) {
+        fun bind(hasMore: Boolean, loading: Boolean) {
             b.progressLoadMore.visibility = if (loading) View.VISIBLE else View.GONE
-            b.tvLoadMore.text = if (loading) "正在加载更多..." else "加载更多"
-            b.btnLoadMore.setOnClickListener { if (!isLoadingMore) onLoadMore() }
+            b.tvLoadMore.text = when {
+                loading -> "正在加载更多..."
+                hasMore -> "加载更多"
+                else -> "没有更多了"
+            }
+            b.tvLoadMore.setTextColor(
+                ContextCompat.getColor(
+                    b.root.context,
+                    if (hasMore || loading) R.color.ink2 else R.color.ink3
+                )
+            )
+            b.btnLoadMore.setOnClickListener { if (hasMoreItems && !isLoadingMore) onLoadMore() }
             b.btnLoadMore.setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus && !isLoadingMore) onLoadMore()
+                if (hasFocus && hasMoreItems && !isLoadingMore) onLoadMore()
             }
             b.btnLoadMore.setOnKeyListener { _, keyCode, event ->
                 if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
@@ -471,7 +494,12 @@ class TweetAdapter(
 
             if (hasTrans) {
                 b.btnVidHeadOriginal.visibility = View.VISIBLE
-                b.btnVidHeadOriginal.text = if (videoHeaderShowOriginal) "译文" else "原文"
+                b.btnVidHeadOriginal.text = app.translator.currentLanguageLabel(
+                    tweetId = tweet.id,
+                    originalText = tweet.text,
+                    sourceHint = tweet.translationSource,
+                    showingOriginal = videoHeaderShowOriginal
+                )
                 b.btnVidHeadOriginal.setOnClickListener {
                     videoHeaderShowOriginal = !videoHeaderShowOriginal
                     notifyItemChanged(0, PAYLOAD_VIDEO_HEADER)
@@ -497,6 +525,123 @@ class TweetAdapter(
                 else -> "评论"
             }
 
+            // Bind focusable links from the video post (open in built-in/external browser + copy)
+            val links = ArrayList<com.xlinetv.app.data.TweetLink>()
+            val seenUrls = HashSet<String>()
+            for (l in tweet.links) {
+                val u = l.url.trim()
+                if (u.startsWith("http") && seenUrls.add(u)) links.add(l)
+            }
+            if (links.isEmpty() && tweet.text.contains("http")) {
+                val regex = Regex("https?://[^\\s\\u3000\"'<>\\)\\]]+")
+                regex.findAll(tweet.text).forEach { m ->
+                    val u = m.value.trimEnd('.', ',', ';', '!', '?')
+                    if (seenUrls.add(u)) {
+                        val disp = u.removePrefix("https://").removePrefix("http://").removePrefix("www.")
+                        links.add(com.xlinetv.app.data.TweetLink(url = u, displayUrl = disp))
+                    }
+                }
+            }
+
+            fun openLink(url: String) {
+                val clean = url.trim()
+                if (clean.isBlank()) return
+                if (XLineApp.instance.prefs.useBuiltInBrowser) {
+                    ctx.startActivity(
+                        android.content.Intent(ctx, WebLoginActivity::class.java)
+                            .putExtra(WebLoginActivity.EXTRA_BROWSE_URL, clean)
+                    )
+                } else {
+                    try {
+                        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(clean)))
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(ctx, "未检测到外部浏览器，已改用内置浏览器", android.widget.Toast.LENGTH_SHORT).show()
+                        ctx.startActivity(
+                            android.content.Intent(ctx, WebLoginActivity::class.java)
+                                .putExtra(WebLoginActivity.EXTRA_BROWSE_URL, clean)
+                        )
+                    }
+                }
+            }
+
+            fun copyLink(url: String) {
+                val clean = url.trim()
+                if (clean.isBlank()) return
+                val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("url", clean))
+                android.widget.Toast.makeText(ctx, "已复制链接", android.widget.Toast.LENGTH_SHORT).show()
+            }
+
+            val linkRows = ArrayList<Pair<View, View>>()
+            if (links.isEmpty()) {
+                b.layoutVidHeadLinks.visibility = View.GONE
+                b.layoutVidHeadLinks.removeAllViews()
+                b.layoutVidHeadLinks.tag = null
+            } else {
+                b.layoutVidHeadLinks.visibility = View.VISIBLE
+                val sig = links.joinToString("|") { it.url }
+                if (b.layoutVidHeadLinks.tag != sig || b.layoutVidHeadLinks.childCount != links.size) {
+                    b.layoutVidHeadLinks.tag = sig
+                    b.layoutVidHeadLinks.removeAllViews()
+                    val inflater = LayoutInflater.from(ctx)
+                    links.forEach { link ->
+                        val row = inflater.inflate(R.layout.item_detail_link, b.layoutVidHeadLinks, false)
+                        val btnOpen = row.findViewById<View>(R.id.btnLinkOpen)
+                        val btnCopy = row.findViewById<View>(R.id.btnLinkCopy)
+                        val tvLabel = row.findViewById<android.widget.TextView>(R.id.tvLinkLabel)
+                        tvLabel.text = link.displayUrl.ifBlank { link.url }
+                        btnOpen.setOnClickListener { openLink(link.url) }
+                        btnOpen.setOnLongClickListener { copyLink(link.url); true }
+                        btnCopy.setOnClickListener { copyLink(link.url) }
+                        b.layoutVidHeadLinks.addView(row)
+                    }
+                }
+                for (i in 0 until b.layoutVidHeadLinks.childCount) {
+                    val row = b.layoutVidHeadLinks.getChildAt(i)
+                    val btnOpen = row.findViewById<View>(R.id.btnLinkOpen)
+                    val btnCopy = row.findViewById<View>(R.id.btnLinkCopy)
+                    if (btnOpen != null && btnCopy != null) linkRows.add(btnOpen to btnCopy)
+                }
+                linkRows.forEachIndexed { idx, (btnOpen, btnCopy) ->
+                    btnOpen.setOnKeyListener { _, keyCode, event ->
+                        if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                        when (keyCode) {
+                            KeyEvent.KEYCODE_DPAD_LEFT -> { onFocusRail(); true }
+                            KeyEvent.KEYCODE_DPAD_RIGHT -> { btnCopy.requestFocus(); true }
+                            KeyEvent.KEYCODE_DPAD_UP -> {
+                                if (idx > 0) linkRows[idx - 1].first.requestFocus()
+                                else b.layoutVideoHeaderContent.requestFocus()
+                                true
+                            }
+                            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                if (idx < linkRows.lastIndex) linkRows[idx + 1].first.requestFocus()
+                                else if (items.isNotEmpty()) focusAdapterPosition(1)
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                    btnCopy.setOnKeyListener { _, keyCode, event ->
+                        if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                        when (keyCode) {
+                            KeyEvent.KEYCODE_DPAD_LEFT -> { btnOpen.requestFocus(); true }
+                            KeyEvent.KEYCODE_DPAD_RIGHT -> true
+                            KeyEvent.KEYCODE_DPAD_UP -> {
+                                if (idx > 0) linkRows[idx - 1].second.requestFocus()
+                                else b.layoutVideoHeaderContent.requestFocus()
+                                true
+                            }
+                            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                if (idx < linkRows.lastIndex) linkRows[idx + 1].second.requestFocus()
+                                else if (items.isNotEmpty()) focusAdapterPosition(1)
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                }
+            }
+
             b.layoutVideoHeaderContent.setOnLongClickListener {
                 onLongPressTranslate(tweet)
                 true
@@ -510,7 +655,11 @@ class TweetAdapter(
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (items.isNotEmpty()) focusAdapterPosition(1) else true
+                        when {
+                            linkRows.isNotEmpty() -> linkRows[0].first.requestFocus()
+                            items.isNotEmpty() -> focusAdapterPosition(1)
+                        }
+                        true
                     }
                     else -> false
                 }
@@ -520,7 +669,11 @@ class TweetAdapter(
                 when (keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> { b.layoutVideoHeaderContent.requestFocus(); true }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (items.isNotEmpty()) focusAdapterPosition(1) else true
+                        when {
+                            linkRows.isNotEmpty() -> linkRows[0].first.requestFocus()
+                            items.isNotEmpty() -> focusAdapterPosition(1)
+                        }
+                        true
                     }
                     else -> false
                 }
@@ -537,6 +690,17 @@ class TweetAdapter(
             b.ivProfileVerified.visibility = if (user?.isVerified == true) View.VISIBLE else View.GONE
             b.tvProfileHandle.text = if (!user?.handle.isNullOrBlank()) "@${user?.handle}" else ""
             b.btnProfileSettings.visibility = if (isOwnProfile) View.VISIBLE else View.GONE
+            b.btnProfileFollow.visibility = if (!isOwnProfile && user != null) View.VISIBLE else View.GONE
+            if (!isOwnProfile && user != null) {
+                val following = user.isFollowing
+                b.btnProfileFollow.text = if (following) "正在关注" else "关注"
+                b.btnProfileFollow.setBackgroundResource(
+                    if (following) R.drawable.bg_button_outline else R.drawable.bg_button_primary
+                )
+                b.btnProfileFollow.setTextColor(
+                    ContextCompat.getColor(ctx, if (following) R.color.ink_pure else R.color.bg)
+                )
+            }
 
             if (user != null) {
                 val f1 = formatCount(user.followingCount).ifEmpty { "0" }
@@ -609,6 +773,7 @@ class TweetAdapter(
             )
 
             b.btnProfileSettings.setOnClickListener { onProfileOpenSettings() }
+            b.btnProfileFollow.setOnClickListener { onProfileToggleFollow() }
             b.tabProfilePosts.setOnClickListener { onProfileSelectTab(ProfileTab.POSTS) }
             b.tabProfileReplies.setOnClickListener { onProfileSelectTab(ProfileTab.REPLIES) }
             b.tabProfileReposts.setOnClickListener { onProfileSelectTab(ProfileTab.REPOSTS) }
@@ -622,8 +787,11 @@ class TweetAdapter(
             }
 
             fun handleTabUp(): Boolean {
-                if (isOwnProfile) b.btnProfileSettings.requestFocus()
-                else onProfileFocusBack()
+                when {
+                    isOwnProfile -> b.btnProfileSettings.requestFocus()
+                    b.btnProfileFollow.visibility == View.VISIBLE -> b.btnProfileFollow.requestFocus()
+                    else -> onProfileFocusBack()
+                }
                 return true
             }
 
@@ -632,6 +800,15 @@ class TweetAdapter(
                 when (keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> { onFocusRail(); true }
                     KeyEvent.KEYCODE_DPAD_DOWN -> { focusActiveHeaderTab(); true }
+                    else -> false
+                }
+            }
+            b.btnProfileFollow.setOnKeyListener { _, keyCode, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP -> { onProfileFocusBack(); true }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> { focusActiveHeaderTab(); true }
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> true
                     else -> false
                 }
             }
@@ -745,6 +922,43 @@ class TweetAdapter(
 
         fun bind(item: TweetItem) {
             val ctx = b.root.context
+            val density = ctx.resources.displayMetrics.density
+            val rvH = recyclerView?.height ?: 0
+            val maxCardH = if (rvH > 0) {
+                (rvH - (18 * density).toInt()).coerceAtLeast((280 * density).toInt())
+            } else {
+                (ctx.resources.displayMetrics.heightPixels - (120 * density).toInt())
+                    .coerceAtLeast((320 * density).toInt())
+            }
+            b.layoutTweetRoot.maxHeightPx = maxCardH
+
+            val availDp = (maxCardH / density).toInt()
+            val hasMedia = item.media.firstOrNull()?.thumbnailUrl?.isNotBlank() == true
+            val quote = item.quoted
+            val hasQuote = quote != null
+            val hasQuoteMedia = quote != null && (
+                quote.media.firstOrNull()?.thumbnailUrl?.isNotBlank() == true ||
+                    !quote.thumbnailUrl.isNullOrBlank()
+                )
+
+            // Adapt media heights so the entire card (author + text + media + quote + actions) ALWAYS fits cleanly in viewport
+            val mediaHdp = when {
+                hasMedia && hasQuoteMedia -> if (availDp < 480) 110 else 128
+                hasMedia && hasQuote -> if (availDp < 480) 124 else 142
+                else -> if (availDp < 480) 142 else 160
+            }
+            val quoteMediaHdp = when {
+                hasMedia && hasQuoteMedia -> if (availDp < 480) 92 else 108
+                else -> if (availDp < 480) 118 else 134
+            }
+            val mediaHpx = (mediaHdp * density).toInt()
+            if (b.cardMedia.layoutParams.height != mediaHpx) {
+                b.cardMedia.layoutParams = b.cardMedia.layoutParams.apply { height = mediaHpx }
+            }
+            val qMediaHpx = (quoteMediaHdp * density).toInt()
+            if (b.cardQuoteMedia.layoutParams.height != qMediaHpx) {
+                b.cardQuoteMedia.layoutParams = b.cardQuoteMedia.layoutParams.apply { height = qMediaHpx }
+            }
 
             if (!item.retweetedBy.isNullOrBlank()) {
                 b.tvRetweeted.visibility = View.VISIBLE
@@ -831,10 +1045,36 @@ class TweetAdapter(
             val showOriginal = showingOriginalIds.contains(item.id)
             val displayText = if (hasTrans && !showOriginal) cachedTrans!! else item.text
 
+            val density = ctx.resources.displayMetrics.density
+            val availDp = if (b.layoutTweetRoot.maxHeightPx > 0) {
+                (b.layoutTweetRoot.maxHeightPx / density).toInt()
+            } else 460
+            val hasMedia = item.media.firstOrNull()?.thumbnailUrl?.isNotBlank() == true
+            val quote = item.quoted
+            val hasQuote = quote != null
+            val hasQuoteMedia = quote != null && (
+                quote.media.firstOrNull()?.thumbnailUrl?.isNotBlank() == true ||
+                    !quote.thumbnailUrl.isNullOrBlank()
+                )
+            val bodyMaxLines = when {
+                hasMedia && hasQuote -> 2
+                hasMedia || hasQuoteMedia -> if (availDp < 480) 3 else 4
+                hasQuote -> if (availDp < 480) 4 else 5
+                else -> if (availDp < 480) 6 else 8
+            }
+            val quoteMaxLines = when {
+                hasMedia && hasQuoteMedia -> 1
+                hasMedia || hasQuoteMedia -> 2
+                else -> 3
+            }
+
             if (displayText.isNotBlank()) {
                 b.tvBody.visibility = View.VISIBLE
+                b.tvBody.maxLines = bodyMaxLines
                 b.tvBody.text = displayText
-                val likelyTruncated = displayText.length > 210 || displayText.count { it == '\n' } >= 8
+                val charsPerLine = 26
+                val likelyTruncated = displayText.length > bodyMaxLines * charsPerLine ||
+                    displayText.count { it == '\n' } >= bodyMaxLines
                 b.tvShowMore.visibility = if (likelyTruncated) View.VISIBLE else View.GONE
             } else {
                 b.tvBody.visibility = View.GONE
@@ -847,7 +1087,6 @@ class TweetAdapter(
                 onRequestTranslate(item)
             }
 
-            val quote = item.quoted
             if (quote != null) {
                 b.cardQuote.visibility = View.VISIBLE
                 b.tvQuoteAuthor.text = quote.authorName
@@ -857,6 +1096,7 @@ class TweetAdapter(
                 } else {
                     quote.text
                 }
+                b.tvQuoteBody.maxLines = quoteMaxLines
                 b.tvQuoteBody.text = quoteText
                 b.tvQuoteBody.visibility = if (quoteText.isNotBlank()) View.VISIBLE else View.GONE
                 if (!isFastScrolling && autoTrans && cachedQuoteTrans.isNullOrBlank() &&
@@ -1082,7 +1322,8 @@ class TweetAdapter(
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
                         if (isDetailMode && canScrollFocusedUp()) return@setOnKeyListener true
-                        if (adapterPos > 0) focusAdapterPosition(adapterPos - 1) else true
+                        if (adapterPos > 0) focusAdapterPosition(adapterPos - 1)
+                        else { onFocusHeaderRefresh?.invoke(); true }
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
                         if (isDetailMode && canScrollFocusedDown()) return@setOnKeyListener true
@@ -1129,7 +1370,8 @@ class TweetAdapter(
                             } else false
                         }
                         KeyEvent.KEYCODE_DPAD_UP -> {
-                            if (adapterPos > 0) focusAdapterPosition(adapterPos - 1) else true
+                            if (adapterPos > 0) focusAdapterPosition(adapterPos - 1)
+                            else { onFocusHeaderRefresh?.invoke(); true }
                         }
                         KeyEvent.KEYCODE_DPAD_DOWN -> {
                             if (adapterPos < itemCount - 1) focusAdapterPosition(adapterPos + 1) else true
@@ -1168,10 +1410,40 @@ class TweetAdapter(
                 b.ivAvatar.setImageResource(R.drawable.bg_avatar_placeholder)
             }
 
-            b.viewSpine.visibility = if (showSpine) View.VISIBLE else View.GONE
+            val connectedDown = showSpine || item.hasThreadBelow
+            val connectedUp = item.isThreadChild
+            b.viewSpineTop.visibility = if (connectedUp) View.VISIBLE else View.GONE
+            b.viewSpine.visibility = if (connectedDown) View.VISIBLE else View.GONE
+
+            if (!isWaterfallMode) {
+                val density = b.root.resources.displayMetrics.density
+                val padH = (16 * density).toInt()
+                // Zero top/bottom padding & margin on connected edges so viewSpine touches viewSpineTop seamlessly!
+                val padTop = if (connectedUp) 0 else (12 * density).toInt()
+                val padBot = if (connectedDown) 0 else (12 * density).toInt()
+                b.layoutTweetRoot.setPadding(padH, padTop, padH, padBot)
+                b.layoutBodyColumn.setPadding(
+                    0,
+                    if (connectedUp) (12 * density).toInt() else 0,
+                    0,
+                    if (connectedDown) (12 * density).toInt() else 0
+                )
+                val lp = b.layoutTweetRoot.layoutParams as? ViewGroup.MarginLayoutParams
+                if (lp != null) {
+                    val mH = (4 * density).toInt()
+                    val mTop = if (connectedUp) 0 else (4 * density).toInt()
+                    val mBot = if (connectedDown) 0 else (4 * density).toInt()
+                    if (lp.topMargin != mTop || lp.bottomMargin != mBot) {
+                        lp.setMargins(mH, mTop, mH, mBot)
+                        b.layoutTweetRoot.layoutParams = lp
+                    }
+                }
+                b.viewBottomDivider.visibility = if (connectedDown) View.GONE else View.VISIBLE
+            }
 
             b.tvAuthor.text = item.authorName
             b.ivVerified.visibility = if (item.isVerified) View.VISIBLE else View.GONE
+            b.tvAuthorBadge.visibility = if (item.isFocalAuthorReply) View.VISIBLE else View.GONE
             if (item.authorHandle.isNotBlank()) {
                 b.tvHandle.visibility = View.VISIBLE
                 b.tvHandle.text = "@${item.authorHandle}"
@@ -1272,7 +1544,12 @@ class TweetAdapter(
 
             if (hasTrans && !isWaterfallMode) {
                 b.btnToggleOriginal.visibility = View.VISIBLE
-                b.btnToggleOriginal.text = if (showOriginal) "译文" else "原文"
+                b.btnToggleOriginal.text = app.translator.currentLanguageLabel(
+                    tweetId = item.id,
+                    originalText = item.text,
+                    sourceHint = item.translationSource,
+                    showingOriginal = showOriginal
+                )
             } else {
                 b.btnToggleOriginal.visibility = View.GONE
                 if (!hasTrans && autoTrans && item.text.isNotBlank() && app.translator.needsTranslation(item.text)) {
